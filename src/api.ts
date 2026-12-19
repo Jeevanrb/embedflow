@@ -1,0 +1,219 @@
+import type {
+  AdminOverviewResponse,
+  AdminProfile,
+  ChatbotConfig,
+  ConversationMessage,
+  ConversationSummary,
+  KnowledgeDoc,
+  ModelMetrics,
+  OverviewResponse,
+  OwnerProfile,
+  RetrievedSearchChunk,
+  SandboxEvaluation,
+  SecurityEventItem,
+  WebsiteItem,
+} from './types';
+
+// Keep session token strictly in memory (never localStorage or sessionStorage)
+let inMemoryToken: string | null = null;
+
+export function setAuthToken(token: string | null): void {
+  inMemoryToken = token;
+}
+
+export function getAuthToken(): string | null {
+  return inMemoryToken;
+}
+
+async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (inMemoryToken) {
+    headers.set('Authorization', `Bearer ${inMemoryToken}`);
+  }
+  if (!(init.body instanceof FormData) && !headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(url, {
+    ...init,
+    headers,
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    throw new Error(typeof data.error === 'string' ? data.error : `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  // Auth
+  register(payload: { name: string; email: string; contactDetails?: string; password: string }) {
+    return apiFetch<{ token: string; owner: OwnerProfile; managedGeminiAvailable: boolean }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  // Admin
+  adminLogin(payload: { email: string; password: string }) {
+    return apiFetch<{ token: string; admin: AdminProfile }>('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getAdminOverview() {
+    return apiFetch<AdminOverviewResponse>('/api/admin/overview');
+  },
+  sendAdminEmbedEmail(
+    websiteId: string,
+    payload: { recipientEmail?: string; subject?: string; message?: string; embedSnippet?: string; origin?: string },
+  ) {
+    return apiFetch<{
+      sent: boolean;
+      id?: string;
+      provider?: string;
+      providerId?: string | null;
+      recipientEmail: string;
+      subject: string;
+      embedSnippet: string;
+      sentAt: string;
+    }>(`/api/admin/websites/${websiteId}/send-embed-email`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  login(payload: { email: string; password: string }) {
+    return apiFetch<{ token: string; owner: OwnerProfile; managedGeminiAvailable: boolean }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  loginDemo() {
+    return apiFetch<{ token: string; owner: OwnerProfile; managedGeminiAvailable: boolean }>('/api/auth/demo', {
+      method: 'POST',
+    });
+  },
+  exchangeSupabaseSession(payload: { accessToken: string; contactDetails?: string }) {
+    return apiFetch<{ token: string; owner: OwnerProfile; managedGeminiAvailable: boolean }>(
+      '/api/auth/supabase-exchange',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  // Websites
+  listWebsites() {
+    return apiFetch<{ websites: WebsiteItem[] }>('/api/websites');
+  },
+  createWebsite(payload: { name: string; url: string; allowedOrigins?: string[]; accessPermissionGranted?: boolean }) {
+    return apiFetch<{ website: WebsiteItem; ownerApiKey: string }>('/api/websites', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateWebsite(websiteId: string, payload: { name?: string; url?: string; allowedOrigins?: string[] }) {
+    return apiFetch<{ website: WebsiteItem }>(`/api/websites/${websiteId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  rotateWebsiteKey(websiteId: string) {
+    return apiFetch<{ website: WebsiteItem; ownerApiKey: string }>(`/api/websites/${websiteId}/rotate-key`, {
+      method: 'POST',
+    });
+  },
+  deleteWebsite(websiteId: string) {
+    return apiFetch<{ deleted: boolean; id: string }>(`/api/websites/${websiteId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Overview & Security
+  getOverview(websiteId: string) {
+    return apiFetch<OverviewResponse>(`/api/websites/${websiteId}/security/overview`);
+  },
+  getSecurityEvents(websiteId: string, params?: { decision?: string; search?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.decision && params.decision !== 'all') qs.set('decision', params.decision);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch<{ events: SecurityEventItem[] }>(`/api/websites/${websiteId}/security/events${suffix}`);
+  },
+  evaluateSecurityPrompt(websiteId: string, prompt: string) {
+    return apiFetch<{ evaluation: SandboxEvaluation }>(`/api/websites/${websiteId}/security/evaluate`, {
+      method: 'POST',
+      body: JSON.stringify({ prompt }),
+    });
+  },
+  getModelMetrics() {
+    return apiFetch<{ metrics: ModelMetrics }>('/api/security/model');
+  },
+  retrainModel() {
+    return apiFetch<{ metrics: ModelMetrics }>('/api/security/model/retrain', {
+      method: 'POST',
+    });
+  },
+
+  // Knowledge Base
+  listKnowledge(websiteId: string) {
+    return apiFetch<{ documents: KnowledgeDoc[] }>(`/api/websites/${websiteId}/knowledge`);
+  },
+  addKnowledgeText(websiteId: string, payload: { title: string; content: string }) {
+    return apiFetch<{ document: KnowledgeDoc }>(`/api/websites/${websiteId}/knowledge/text`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  uploadKnowledgeFile(websiteId: string, file: File, title?: string) {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (title) fd.append('title', title);
+    return apiFetch<{ document: KnowledgeDoc }>(`/api/websites/${websiteId}/knowledge/upload`, {
+      method: 'POST',
+      body: fd,
+    });
+  },
+  crawlKnowledgeUrl(websiteId: string, url: string) {
+    return apiFetch<{ document: KnowledgeDoc }>(`/api/websites/${websiteId}/knowledge/crawl`, {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+  },
+  searchKnowledge(websiteId: string, query: string) {
+    return apiFetch<{ results: RetrievedSearchChunk[] }>(`/api/websites/${websiteId}/knowledge/search`, {
+      method: 'POST',
+      body: JSON.stringify({ query, topK: 4 }),
+    });
+  },
+  deleteKnowledge(websiteId: string, docId: string) {
+    return apiFetch<{ deleted: boolean; id: string }>(`/api/websites/${websiteId}/knowledge/${docId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Chatbot Config
+  getConfig(websiteId: string) {
+    return apiFetch<{ config: ChatbotConfig; managedGeminiAvailable: boolean }>(`/api/websites/${websiteId}/config`);
+  },
+  updateConfig(
+    websiteId: string,
+    payload: Partial<ChatbotConfig> & { apiKey?: string; clearApiKey?: boolean },
+  ) {
+    return apiFetch<{ config: ChatbotConfig; managedGeminiAvailable: boolean }>(`/api/websites/${websiteId}/config`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Conversations
+  listConversations(websiteId: string) {
+    return apiFetch<{ conversations: ConversationSummary[] }>(`/api/websites/${websiteId}/conversations`);
+  },
+  getConversationMessages(websiteId: string, conversationId: string) {
+    return apiFetch<{ messages: ConversationMessage[] }>(
+      `/api/websites/${websiteId}/conversations/${conversationId}/messages`,
+    );
+  },
+};

@@ -1,0 +1,6 @@
+{
+  "name": "SecureBot",
+  "description": "Multi-tenant AI-powered secure chatbot platform with RAG knowledge bases, layered prompt-injection defense, and an embeddable JavaScript widget.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

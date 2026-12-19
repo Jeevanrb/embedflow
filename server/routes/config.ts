@@ -1,0 +1,183 @@
+import { Router } from 'express';
+import type { DatabaseClient } from '../db';
+import { createOwnerAuthMiddleware, createWebsiteOwnershipMiddleware } from '../middleware/auth';
+import { resolveThresholds } from '../security/engine';
+import type { AIProvider, ChatbotConfigRecord, SecurityStrictness } from '../types';
+import { normalizeAllowedOrigins } from './websites';
+
+const VALID_PROVIDERS: Set<AIProvider> = new Set(['knowledge_only']);
+
+const VALID_STRICTNESS: Set<SecurityStrictness> = new Set(['relaxed', 'balanced', 'strict']);
+
+function isValidHexColor(color: string): boolean {
+  return /^#[0-9a-fA-F]{6}$/.test(color.trim());
+}
+
+export function createConfigRouter(db: DatabaseClient): Router {
+  const router = Router({ mergeParams: true });
+  const requireAuth = createOwnerAuthMiddleware(db);
+  const requireOwned = createWebsiteOwnershipMiddleware(db);
+
+  router.get('/', requireAuth, requireOwned, async (req, res) => {
+    const config = await db.get<ChatbotConfigRecord>(
+      'SELECT * FROM chatbot_configs WHERE website_id = ?',
+      [req.website!.id],
+    );
+    if (!config) {
+      res.status(404).json({ error: 'Chatbot configuration not found.' });
+      return;
+    }
+
+    let allowedOrigins: string[] = ['*'];
+    try {
+      allowedOrigins = JSON.parse(req.website!.allowed_origins) as string[];
+    } catch {
+      allowedOrigins = ['*'];
+    }
+
+    res.json({
+      config: {
+        websiteId: config.website_id,
+        botName: config.bot_name,
+        welcomeMessage: config.welcome_message,
+        brandColor: config.brand_color,
+        aiProvider: 'knowledge_only' as AIProvider,
+        model: 'local-extractive-rag',
+        hasApiKey: false,
+        apiKeyHint: null,
+        temperature: config.temperature,
+        securityStrictness: config.security_strictness,
+        flagThreshold: config.flag_threshold,
+        blockThreshold: config.block_threshold,
+        systemInstructions: config.system_instructions,
+        allowedOrigins,
+        updatedAt: config.updated_at,
+      },
+      managedGeminiAvailable: false,
+    });
+  });
+
+  router.put('/', requireAuth, requireOwned, async (req, res) => {
+    try {
+      const existing = await db.get<ChatbotConfigRecord>(
+        'SELECT * FROM chatbot_configs WHERE website_id = ?',
+        [req.website!.id],
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Chatbot configuration not found.' });
+        return;
+      }
+
+      const botName = String(req.body?.botName ?? existing.bot_name).trim();
+      const welcomeMessage = String(req.body?.welcomeMessage ?? existing.welcome_message).trim();
+      const brandColorRaw = String(req.body?.brandColor ?? existing.brand_color).trim();
+      const requestedProvider = req.body?.aiProvider !== undefined ? String(req.body.aiProvider) : 'knowledge_only';
+      const aiProvider: AIProvider = VALID_PROVIDERS.has(requestedProvider as AIProvider)
+        ? (requestedProvider as AIProvider)
+        : 'knowledge_only';
+      const model = 'local-extractive-rag';
+      const temperatureRaw = Number(req.body?.temperature ?? existing.temperature);
+      const securityStrictness = String(
+        req.body?.securityStrictness ?? existing.security_strictness,
+      ) as SecurityStrictness;
+      const systemInstructions = String(req.body?.systemInstructions ?? existing.system_instructions).trim();
+
+      if (!botName || botName.length > 80) {
+        res.status(400).json({ error: 'Bot name must be between 1 and 80 characters.' });
+        return;
+      }
+      if (!welcomeMessage || welcomeMessage.length > 500) {
+        res.status(400).json({ error: 'Welcome message must be between 1 and 500 characters.' });
+        return;
+      }
+      if (!isValidHexColor(brandColorRaw)) {
+        res.status(400).json({ error: 'Brand color must be a valid 6-digit hex color (e.g. #2563EB).' });
+        return;
+      }
+      if (!VALID_STRICTNESS.has(securityStrictness)) {
+        res.status(400).json({ error: 'Invalid security strictness level.' });
+        return;
+      }
+
+      const temperature = Number.isNaN(temperatureRaw) ? 0.3 : Math.max(0, Math.min(1, Number(temperatureRaw.toFixed(2))));
+
+      const requestedFlag = req.body?.flagThreshold !== undefined ? Number(req.body.flagThreshold) : undefined;
+      const requestedBlock = req.body?.blockThreshold !== undefined ? Number(req.body.blockThreshold) : undefined;
+      const thresholds = resolveThresholds(securityStrictness, requestedFlag, requestedBlock);
+
+      const now = new Date().toISOString();
+
+      await db.run(
+        `UPDATE chatbot_configs SET
+          bot_name = ?,
+          welcome_message = ?,
+          brand_color = ?,
+          ai_provider = ?,
+          model = ?,
+          encrypted_api_key = NULL,
+          api_key_hint = NULL,
+          temperature = ?,
+          security_strictness = ?,
+          flag_threshold = ?,
+          block_threshold = ?,
+          system_instructions = ?,
+          updated_at = ?
+         WHERE website_id = ?`,
+        [
+          botName,
+          welcomeMessage,
+          brandColorRaw,
+          aiProvider,
+          model,
+          temperature,
+          securityStrictness,
+          thresholds.flag,
+          thresholds.block,
+          systemInstructions.slice(0, 2000),
+          now,
+          req.website!.id,
+        ],
+      );
+
+      let allowedOrigins: string[] = [];
+      if (req.body?.allowedOrigins !== undefined) {
+        allowedOrigins = normalizeAllowedOrigins(req.body.allowedOrigins, req.website!.url);
+        await db.run(
+          'UPDATE websites SET allowed_origins = ?, updated_at = ? WHERE id = ? AND owner_id = ?',
+          [JSON.stringify(allowedOrigins), now, req.website!.id, req.auth!.ownerId],
+        );
+      } else {
+        try {
+          allowedOrigins = JSON.parse(req.website!.allowed_origins) as string[];
+        } catch {
+          allowedOrigins = ['*'];
+        }
+      }
+
+      res.json({
+        config: {
+          websiteId: req.website!.id,
+          botName,
+          welcomeMessage,
+          brandColor: brandColorRaw,
+          aiProvider,
+          model,
+          hasApiKey: false,
+          apiKeyHint: null,
+          temperature,
+          securityStrictness,
+          flagThreshold: thresholds.flag,
+          blockThreshold: thresholds.block,
+          systemInstructions: systemInstructions.slice(0, 2000),
+          allowedOrigins,
+          updatedAt: now,
+        },
+        managedGeminiAvailable: false,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to update configuration.' });
+    }
+  });
+
+  return router;
+}

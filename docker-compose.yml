@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: securebot
+      POSTGRES_USER: securebot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+    volumes:
+      - securebot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U securebot -d securebot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  securebot:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      DATABASE_URL: postgresql://securebot:${POSTGRES_PASSWORD:-change_me_in_production}@postgres:5432/securebot
+      SESSION_SECRET: ${SESSION_SECRET:-replace_with_32_byte_random_hex_session_secret}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-replace_with_32_byte_random_hex_encryption_key}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - securebot_data:/app/data
+
+volumes:
+  securebot_pgdata:
+  securebot_data:

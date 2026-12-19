@@ -1,0 +1,348 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { api, setAuthToken } from './api';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { AdminOverviewTab } from './components/AdminOverviewTab';
+import { AdminWidgetTab } from './components/AdminWidgetTab';
+import { AiBurstTransition } from './components/AiBurstTransition';
+import { AuthScreen } from './components/AuthScreen';
+import { ConfigTab } from './components/ConfigTab';
+import { ConversationsTab } from './components/ConversationsTab';
+import { KnowledgeTab } from './components/KnowledgeTab';
+import { OverviewTab } from './components/OverviewTab';
+import { TopNav } from './components/TopNav';
+import { WebsitesTab } from './components/WebsitesTab';
+import type {
+  AdminOverviewResponse,
+  AdminProfile,
+  AdminTab,
+  DashboardTab,
+  OverviewResponse,
+  OwnerProfile,
+  PortalMode,
+  WebsiteItem,
+} from './types';
+
+export default function App() {
+  const [portalMode, setPortalMode] = useState<PortalMode>('client');
+  const [owner, setOwner] = useState<OwnerProfile | null>(null);
+  const [admin, setAdmin] = useState<AdminProfile | null>(null);
+  const [adminTab, setAdminTab] = useState<AdminTab>('overview');
+  const [adminOverview, setAdminOverview] = useState<AdminOverviewResponse | null>(null);
+  const [loadingAdminOverview, setLoadingAdminOverview] = useState(false);
+  const [adminSelectedWebsiteId, setAdminSelectedWebsiteId] = useState<string | null>(null);
+
+  const [websites, setWebsites] = useState<WebsiteItem[]>([]);
+  const [websitesLoaded, setWebsitesLoaded] = useState(false);
+  const [activeWebsiteId, setActiveWebsiteId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [loadingOverview, setLoadingOverview] = useState(false);
+  const [bootingDemo, setBootingDemo] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [burstActive, setBurstActive] = useState(false);
+  const [burstLabel, setBurstLabel] = useState('Initializing AI Workspace');
+
+  const loadWebsites = useCallback(async (selectId?: string) => {
+    const res = await api.listWebsites();
+    setWebsites(res.websites);
+    setWebsitesLoaded(true);
+    setActiveWebsiteId((prev) => {
+      if (selectId && res.websites.some((w) => w.id === selectId)) return selectId;
+      if (prev && res.websites.some((w) => w.id === prev)) return prev;
+      return res.websites[0]?.id ?? null;
+    });
+    if (res.websites.length === 0) {
+      setActiveTab('websites');
+    }
+  }, []);
+
+  const loadOverview = useCallback(async (websiteId: string) => {
+    setLoadingOverview(true);
+    try {
+      const res = await api.getOverview(websiteId);
+      setOverview(res);
+    } catch {
+      setOverview(null);
+    } finally {
+      setLoadingOverview(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1' && !owner) {
+      setBootingDemo(true);
+      api
+        .loginDemo()
+        .then((res) => {
+          setAuthToken(res.token);
+          setOwner(res.owner);
+        })
+        .catch(() => {})
+        .finally(() => setBootingDemo(false));
+    }
+  }, [owner]);
+
+  useEffect(() => {
+    if (!owner) return;
+    void loadWebsites();
+  }, [owner, loadWebsites]);
+
+  useEffect(() => {
+    if (!owner || !activeWebsiteId) {
+      setOverview(null);
+      return;
+    }
+    void loadOverview(activeWebsiteId);
+  }, [owner, activeWebsiteId, activeTab, loadOverview]);
+
+  const loadAdminOverview = useCallback(async () => {
+    setLoadingAdminOverview(true);
+    try {
+      const res = await api.getAdminOverview();
+      setAdminOverview(res);
+      setAdminSelectedWebsiteId((prev) => {
+        if (prev && res.clients.some((c) => c.website.id === prev)) return prev;
+        return res.clients[0]?.website.id ?? null;
+      });
+    } catch {
+      setAdminOverview(null);
+    } finally {
+      setLoadingAdminOverview(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!admin) return;
+    void loadAdminOverview();
+  }, [admin, adminTab, loadAdminOverview]);
+
+  // Restore Supabase session on mount & listen for auth state / password recovery events
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!active) return;
+        const session = data.session;
+        if (session?.access_token && session.user?.email_confirmed_at && !owner && !admin) {
+          try {
+            const exchanged = await api.exchangeSupabaseSession({ accessToken: session.access_token });
+            if (active) {
+              setAuthToken(exchanged.token);
+              setOwner(exchanged.owner);
+            }
+          } catch {
+            // session invalid or unverified
+          }
+        }
+      })
+      .catch(() => {});
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setOwner(null);
+        setAdmin(null);
+        setRecoveryMode(true);
+      } else if (event === 'SIGNED_OUT') {
+        setAuthToken(null);
+        setOwner(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [owner, admin]);
+
+  const handleSignOut = async () => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+    setAuthToken(null);
+    setOwner(null);
+    setAdmin(null);
+    setAdminOverview(null);
+    setAdminSelectedWebsiteId(null);
+    setAdminTab('overview');
+    setWebsites([]);
+    setWebsitesLoaded(false);
+    setActiveWebsiteId(null);
+    setOverview(null);
+    setActiveTab('overview');
+    setRecoveryMode(false);
+  };
+
+  if (bootingDemo) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#05060A] text-sm text-slate-300">
+        Loading SecureBot...
+      </div>
+    );
+  }
+
+  if (!owner && !admin) {
+    return (
+      <AuthScreen
+        portalMode={portalMode}
+        onSelectPortal={setPortalMode}
+        recoveryMode={recoveryMode}
+        onRecoveryComplete={() => setRecoveryMode(false)}
+        onAuthenticated={({ owner: nextOwner }) => {
+          setPortalMode('client');
+          setBurstLabel('Launching AI Workspace');
+          setBurstActive(true);
+          setOwner(nextOwner);
+        }}
+        onAdminAuthenticated={(nextAdmin) => {
+          setPortalMode('admin');
+          setBurstLabel('Launching Admin Console');
+          setBurstActive(true);
+          setAdmin(nextAdmin);
+        }}
+      />
+    );
+  }
+
+  if (admin) {
+    return (
+      <>
+        <AiBurstTransition
+          active={burstActive}
+          label={burstLabel}
+          onComplete={() => setBurstActive(false)}
+        />
+        <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
+          <TopNav
+            mode="admin"
+            user={admin}
+            activeTab={adminTab}
+            onSelectTab={(tab) => setAdminTab(tab as AdminTab)}
+            onSignOut={handleSignOut}
+            onRefresh={() => void loadAdminOverview()}
+            refreshing={loadingAdminOverview}
+          />
+
+          <main className="flex-1 w-full mx-auto relative z-20 px-4 lg:px-8 pt-4 lg:pt-8">
+            <div key={adminTab} className="tab-panel-enter">
+              {adminTab === 'overview' && (
+                <AdminOverviewTab
+                  overview={adminOverview}
+                  loading={loadingAdminOverview}
+                  selectedWebsiteId={adminSelectedWebsiteId}
+                  onSelectWebsite={setAdminSelectedWebsiteId}
+                  onOpenWidgetTab={(websiteId) => {
+                    setAdminSelectedWebsiteId(websiteId);
+                    setAdminTab('widget');
+                  }}
+                />
+              )}
+              {adminTab === 'widget' && (
+                <AdminWidgetTab
+                  clients={adminOverview?.clients ?? []}
+                  selectedWebsiteId={adminSelectedWebsiteId}
+                  onSelectWebsite={setAdminSelectedWebsiteId}
+                />
+              )}
+            </div>
+          </main>
+        </div>
+      </>
+    );
+  }
+
+  if (!owner) {
+    return null;
+  }
+
+  const activeWebsite = websites.find((w) => w.id === activeWebsiteId) ?? null;
+
+  return (
+    <>
+      <AiBurstTransition
+        active={burstActive}
+        label={burstLabel}
+        onComplete={() => setBurstActive(false)}
+      />
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
+        <TopNav
+          mode="client"
+          user={owner}
+          activeTab={activeTab}
+          onSelectTab={(tab) => setActiveTab(tab as DashboardTab)}
+          onSignOut={handleSignOut}
+          onRefresh={() => {
+            if (activeWebsite) void loadOverview(activeWebsite.id);
+          }}
+          refreshing={loadingOverview}
+          websites={websites}
+          activeWebsiteId={activeWebsiteId}
+          onSelectWebsite={(id) => setActiveWebsiteId(id)}
+          onNewWebsite={() => setActiveTab('websites')}
+        />
+
+        <main className="flex-1 w-full mx-auto relative z-20 px-4 lg:px-8 pt-4 lg:pt-8">
+          <div key={activeTab} className="tab-panel-enter">
+            {activeTab === 'websites' ? (
+              <WebsitesTab
+                websites={websites}
+                activeWebsiteId={activeWebsiteId}
+                onSelectWebsite={(id) => setActiveWebsiteId(id)}
+                onWebsitesChanged={loadWebsites}
+              />
+            ) : !activeWebsite ? (
+              <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center max-w-xl mx-auto mt-10">
+                <h2 className="text-lg font-semibold text-slate-900">
+                  {websitesLoaded ? 'Connect your website' : 'Loading websites...'}
+                </h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  Enter your website URL and grant access permission to configure your AI chatbot.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('websites')}
+                  className="prism-btn mt-5 h-10 px-6 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  Register Website
+                </button>
+              </section>
+            ) : (
+              <>
+                {activeTab === 'overview' && (
+                  <OverviewTab
+                    website={activeWebsite}
+                    overview={overview}
+                    loading={loadingOverview}
+                    onNavigate={setActiveTab}
+                  />
+                )}
+                {activeTab === 'knowledge' && (
+                  <KnowledgeTab
+                    website={activeWebsite}
+                    onChanged={() => void loadOverview(activeWebsite.id)}
+                  />
+                )}
+                {activeTab === 'config' && (
+                  <ConfigTab
+                    website={activeWebsite}
+                    onSaved={() => {
+                      void loadWebsites();
+                      void loadOverview(activeWebsite.id);
+                    }}
+                  />
+                )}
+                {activeTab === 'conversations' && <ConversationsTab website={activeWebsite} />}
+              </>
+            )}
+          </div>
+        </main>
+      </div>
+    </>
+  );
+}

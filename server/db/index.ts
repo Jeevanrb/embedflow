@@ -1,0 +1,100 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { Pool } from 'pg';
+import { SCHEMA_STATEMENTS } from './schema';
+
+export type SqlParam = string | number | null;
+
+export interface DatabaseClient {
+  dialect: 'sqlite' | 'postgres';
+  query<T = Record<string, unknown>>(sql: string, params?: SqlParam[]): Promise<T[]>;
+  get<T = Record<string, unknown>>(sql: string, params?: SqlParam[]): Promise<T | undefined>;
+  run(sql: string, params?: SqlParam[]): Promise<{ changes: number }>;
+  close(): Promise<void>;
+}
+
+function convertPlaceholdersToPg(sql: string): string {
+  let index = 0;
+  return sql.replace(/\?/g, () => `$${++index}`);
+}
+
+export async function createDatabaseClient(options?: {
+  databaseUrl?: string;
+  sqlitePath?: string;
+}): Promise<DatabaseClient> {
+  const databaseUrl = options?.databaseUrl ?? process.env.DATABASE_URL?.trim();
+
+  if (databaseUrl && (databaseUrl.startsWith('postgres://') || databaseUrl.startsWith('postgresql://'))) {
+    const pool = new Pool({ connectionString: databaseUrl });
+    for (const stmt of SCHEMA_STATEMENTS) {
+      await pool.query(stmt);
+    }
+    await pool.query(`ALTER TABLE owners ADD COLUMN IF NOT EXISTS contact_details TEXT`);
+    await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS access_permission_granted INTEGER NOT NULL DEFAULT 1`);
+    await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS permission_granted_at TEXT`);
+    return {
+      dialect: 'postgres',
+      async query<T>(sql: string, params: SqlParam[] = []): Promise<T[]> {
+        const res = await pool.query(convertPlaceholdersToPg(sql), params);
+        return res.rows as T[];
+      },
+      async get<T>(sql: string, params: SqlParam[] = []): Promise<T | undefined> {
+        const res = await pool.query(convertPlaceholdersToPg(sql), params);
+        return res.rows[0] as T | undefined;
+      },
+      async run(sql: string, params: SqlParam[] = []): Promise<{ changes: number }> {
+        const res = await pool.query(convertPlaceholdersToPg(sql), params);
+        return { changes: res.rowCount ?? 0 };
+      },
+      async close(): Promise<void> {
+        await pool.end();
+      },
+    };
+  }
+
+  const sqlitePath = options?.sqlitePath ?? process.env.SQLITE_PATH?.trim() ?? path.resolve(process.cwd(), 'data', 'securebot.db');
+  if (sqlitePath !== ':memory:') {
+    fs.mkdirSync(path.dirname(sqlitePath), { recursive: true });
+  }
+
+  const sqlite = new Database(sqlitePath);
+  sqlite.pragma('journal_mode = WAL');
+  sqlite.pragma('foreign_keys = ON');
+
+  for (const stmt of SCHEMA_STATEMENTS) {
+    sqlite.exec(stmt);
+  }
+
+  const ownerColumns = sqlite.prepare(`PRAGMA table_info(owners)`).all() as { name: string }[];
+  const ownerColNames = new Set(ownerColumns.map((c) => c.name));
+  if (!ownerColNames.has('contact_details')) {
+    sqlite.exec(`ALTER TABLE owners ADD COLUMN contact_details TEXT`);
+  }
+
+  const websiteColumns = sqlite.prepare(`PRAGMA table_info(websites)`).all() as { name: string }[];
+  const websiteColNames = new Set(websiteColumns.map((c) => c.name));
+  if (!websiteColNames.has('access_permission_granted')) {
+    sqlite.exec(`ALTER TABLE websites ADD COLUMN access_permission_granted INTEGER NOT NULL DEFAULT 1`);
+  }
+  if (!websiteColNames.has('permission_granted_at')) {
+    sqlite.exec(`ALTER TABLE websites ADD COLUMN permission_granted_at TEXT`);
+  }
+
+  return {
+    dialect: 'sqlite',
+    async query<T>(sql: string, params: SqlParam[] = []): Promise<T[]> {
+      return sqlite.prepare(sql).all(...params) as T[];
+    },
+    async get<T>(sql: string, params: SqlParam[] = []): Promise<T | undefined> {
+      return sqlite.prepare(sql).get(...params) as T | undefined;
+    },
+    async run(sql: string, params: SqlParam[] = []): Promise<{ changes: number }> {
+      const info = sqlite.prepare(sql).run(...params);
+      return { changes: info.changes };
+    },
+    async close(): Promise<void> {
+      sqlite.close();
+    },
+  };
+}
