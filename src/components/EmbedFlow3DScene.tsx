@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 interface EmbedFlow3DSceneProps {
@@ -16,6 +18,62 @@ function clamp(v: number, min: number, max: number): number {
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
+}
+
+/** Generate a detailed radial blue-black glass eye iris texture */
+function createIrisTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const c = size / 2;
+
+  ctx.fillStyle = '#030712';
+  ctx.fillRect(0, 0, size, size);
+
+  const grad = ctx.createRadialGradient(c, c, size * 0.14, c, c, size * 0.44);
+  grad.addColorStop(0, '#020617');
+  grad.addColorStop(0.28, '#0c4a6e');
+  grad.addColorStop(0.55, '#0284c7');
+  grad.addColorStop(0.76, '#38bdf8');
+  grad.addColorStop(0.88, '#075985');
+  grad.addColorStop(1, '#020617');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(c, c, size * 0.44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Radial fiber lines for expressive lifelike iris
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(186,230,253,0.42)' : 'rgba(12,74,110,0.45)';
+    ctx.lineWidth = i % 4 === 0 ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * size * 0.17, c + Math.sin(a) * size * 0.17);
+    ctx.lineTo(c + Math.cos(a) * size * 0.41, c + Math.sin(a) * size * 0.41);
+    ctx.stroke();
+  }
+
+  // Deep glossy pupil center
+  ctx.fillStyle = '#010308';
+  ctx.beginPath();
+  ctx.arc(c, c, size * 0.21, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp studio catchlights
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.beginPath();
+  ctx.ellipse(c - size * 0.11, c - size * 0.12, size * 0.075, size * 0.055, -0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(224,242,254,0.75)';
+  ctx.beginPath();
+  ctx.arc(c + size * 0.12, c + size * 0.11, size * 0.032, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 /** Generate a weathered metallic yellow painted canvas texture with panel seams & scuffs */
@@ -85,6 +143,7 @@ function createCentralBot(): {
 
   const yellowTex = createWeatheredMetalTexture('#e5ad1a', 0.42);
   const eyeFaceTex = createWeatheredMetalTexture('#ebeef2', 0.26);
+  const irisTex = createIrisTexture();
 
   const yellowMat = new THREE.MeshPhysicalMaterial({
     map: yellowTex,
@@ -171,26 +230,46 @@ function createCentralBot(): {
       root.add(wheel);
     }
 
-    // Yellow track guard fender arch
-    const fender = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.56), yellowMat);
+    // Yellow track guard fender arch (smooth beveled)
+    const fender = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.62, 0.58, 3, 0.03), yellowMat);
     fender.position.set(side * 0.55, 0.72, -0.02);
     fender.rotation.x = 0.22;
     root.add(fender);
+
+    // Individual 3D rubber tread cleats around the track perimeter
+    const cleatGeo = new THREE.BoxGeometry(0.41, 0.045, 0.085);
+    for (let c = 0; c < 7; c++) {
+      const cleatBot = new THREE.Mesh(cleatGeo, darkMetal);
+      cleatBot.position.set(side * 0.72, 0.03, -0.42 + c * 0.14);
+      root.add(cleatBot);
+    }
+    for (let c = 0; c < 5; c++) {
+      const cleatFront = new THREE.Mesh(cleatGeo, darkMetal);
+      cleatFront.position.set(side * 0.72, 0.16 + c * 0.12, 0.48 - c * 0.09);
+      cleatFront.rotation.x = 0.68;
+      root.add(cleatFront);
+    }
+    for (let c = 0; c < 5; c++) {
+      const cleatBack = new THREE.Mesh(cleatGeo, darkMetal);
+      cleatBack.position.set(side * 0.72, 0.18 + c * 0.11, -0.46 + c * 0.1);
+      cleatBack.rotation.x = -0.68;
+      root.add(cleatBack);
+    }
   }
 
-  // 2. Boxy Yellow Cube Torso
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.96, 0.9), yellowMat);
+  // 2. Smooth Beveled Boxy Yellow Cube Torso
+  const torso = new THREE.Mesh(new RoundedBoxGeometry(1.08, 0.96, 0.92, 4, 0.09), yellowMat);
   torso.position.set(0, 0.9, 0);
   root.add(torso);
 
   // Top chest trim bezel
-  const topTrim = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.94), warmYellowMat);
+  const topTrim = new THREE.Mesh(new RoundedBoxGeometry(1.12, 0.09, 0.96, 3, 0.03), warmYellowMat);
   topTrim.position.set(0, 1.38, 0);
   root.add(topTrim);
 
-  // Dark metallic chest control panel
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.26, 0.08), slateMat);
-  panel.position.set(0, 1.18, 0.44);
+  // Dark metallic recessed chest control panel
+  const panel = new THREE.Mesh(new RoundedBoxGeometry(0.88, 0.28, 0.09, 3, 0.025), slateMat);
+  panel.position.set(0, 1.17, 0.44);
   root.add(panel);
 
   // Left chest indicator lens
@@ -318,25 +397,29 @@ function createCentralBot(): {
     const pupilGroup = new THREE.Group();
     pupilGroup.position.set(0, 0, 0.23);
 
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 24), eyeGlass);
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.225, 28, 28), eyeGlass);
     pupilGroup.add(lens);
 
-    // Bright sky-blue iris ring
+    // High-detail radial blue iris disc right behind glossy glass dome
+    const irisDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.19, 32),
+      new THREE.MeshBasicMaterial({ map: irisTex }),
+    );
+    irisDisc.position.set(0, 0, 0.205);
+    pupilGroup.add(irisDisc);
+
+    // Crisp sky-blue outer rim glow
     const iris = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.028, 12, 28),
+      new THREE.TorusGeometry(0.17, 0.016, 12, 28),
       new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
     );
-    iris.position.set(0, 0, 0.19);
+    iris.position.set(0, 0, 0.208);
     pupilGroup.add(iris);
 
     // Big glossy specular eye glint
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeGlint);
-    glint.position.set(-0.06, 0.075, 0.195);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), eyeGlint);
+    glint.position.set(-0.065, 0.075, 0.215);
     pupilGroup.add(glint);
-
-    const glint2 = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), eyeGlint);
-    glint2.position.set(0.06, -0.05, 0.2);
-    pupilGroup.add(glint2);
 
     podGroup.add(pupilGroup);
     eyePupils.push(pupilGroup);
@@ -344,7 +427,7 @@ function createCentralBot(): {
     head.add(podGroup);
   }
 
-  return { root, head, leftArm, rightArm, chestCore, eyePupils, textures: [yellowTex, eyeFaceTex] };
+  return { root, head, leftArm, rightArm, chestCore, eyePupils, textures: [yellowTex, eyeFaceTex, irisTex] };
 }
 
 /** Feature 1 (Connect Website): Glowing 3D Infinity Loop (inspired by connect.mp4) */
@@ -661,6 +744,12 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#dfe6fc');
     scene.fog = new THREE.FogExp2('#d3dcf9', 0.022);
+
+    // Real studio environment reflections so all metals, clearcoat panels & glass eyes genuinely SHINE
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
     camera.position.set(0, 2.25, 9.4);
@@ -1074,6 +1163,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       for (const tex of bot.textures) {
         tex.dispose();
       }
+      envTarget.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
