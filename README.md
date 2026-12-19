@@ -1,6 +1,6 @@
 # EmbedFlow
 
-**Live Website:** [https://embedflow-studio.netlify.app](https://embedflow-studio.netlify.app)
+**Live Website:** [https://embedflow-studio.netlify.app](https://embedflow-studio.netlify.app) · **Backend & Widget Host:** [https://embedflow.onrender.com](https://embedflow.onrender.com)
 
 A multi-tenant AI chatbot production studio for registering websites, managing isolated knowledge bases, customizing assistant branding, monitoring prompt security, and deploying a lightweight embeddable chat widget.
 
