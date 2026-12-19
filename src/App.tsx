@@ -43,6 +43,10 @@ export default function App() {
   const [burstActive, setBurstActive] = useState(false);
   const [burstLabel, setBurstLabel] = useState('Initializing AI Workspace');
 
+  const handleBurstComplete = useCallback(() => {
+    setBurstActive(false);
+  }, []);
+
   const loadWebsites = useCallback(async (selectId?: string) => {
     const res = await api.listWebsites();
     setWebsites(res.websites);
@@ -215,7 +219,7 @@ export default function App() {
         <AiBurstTransition
           active={burstActive}
           label={burstLabel}
-          onComplete={() => setBurstActive(false)}
+          onComplete={handleBurstComplete}
         />
         <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
           <TopNav
@@ -267,7 +271,7 @@ export default function App() {
       <AiBurstTransition
         active={burstActive}
         label={burstLabel}
-        onComplete={() => setBurstActive(false)}
+        onComplete={handleBurstComplete}
       />
       <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
         <TopNav
