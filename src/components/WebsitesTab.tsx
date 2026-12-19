@@ -55,7 +55,6 @@ export function WebsitesTab({
       const res = await api.createWebsite({
         name,
         url,
-        allowedOrigins: ['*'],
         accessPermissionGranted: true,
       });
       setRevealedKey({

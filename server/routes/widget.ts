@@ -21,7 +21,16 @@ export function isOriginAllowed(originHeader: string | undefined, allowedOrigins
 
   const cleanOrigin = originHeader.trim().replace(/\/$/, '').toLowerCase();
   if (cleanOrigin === hostOrigin.toLowerCase()) {
-    // Allow SecureBot's own dashboard preview and /test-site host
+    // Allow EmbedFlow's own dashboard preview and /test-site host
+    return true;
+  }
+
+  // Allow configured dashboard frontend origin (e.g. Netlify Admin Widget Studio preview)
+  const frontendOrigins = (process.env.FRONTEND_ORIGIN || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/$/, '').toLowerCase())
+    .filter(Boolean);
+  if (frontendOrigins.includes(cleanOrigin)) {
     return true;
   }
 
@@ -42,7 +51,7 @@ function applyWidgetCors(req: Request, res: Response, website: WebsiteRecord): b
 
   if (!isOriginAllowed(origin, website.allowed_origins, hostOrigin)) {
     res.status(403).json({
-      error: `Origin "${origin}" is not authorized for this chatbot widget. Add it to Allowed Website Origins in SecureBot Dashboard.`,
+      error: `Unauthorized website origin "${origin}". This widget snippet is locked to ${website.url} only.`,
     });
     return false;
   }

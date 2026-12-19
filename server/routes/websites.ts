@@ -197,6 +197,9 @@ export function createWebsitesRouter(db: DatabaseClient): Router {
       let allowedOriginsJson = current.allowed_origins;
       if (req.body?.allowedOrigins !== undefined) {
         allowedOriginsJson = JSON.stringify(normalizeAllowedOrigins(req.body.allowedOrigins, cleanUrl));
+      } else if (req.body?.url !== undefined) {
+        // Automatically lock widget snippet to the updated registered website origin
+        allowedOriginsJson = JSON.stringify(normalizeAllowedOrigins([], cleanUrl));
       }
 
       const now = new Date().toISOString();
