@@ -191,15 +191,15 @@ export function AdminOverviewTab({
           </div>
         </div>
 
-        {/* Luminous flare bridge into white section */}
+        {/* Luminous flare bridge into lavender smoke canvas */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent via-purple-200/35 to-white"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent via-purple-200/35 to-transparent"
         />
       </section>
 
-      {/* SECTION 2: Bright White Canvas — KPIs + Registered Clients + Details */}
-      <section id="admin-live-directory" className="scroll-mt-24 bg-white text-slate-900 px-4 sm:px-8 pt-14 pb-12">
+      {/* SECTION 2: Transparent over Live Lavender Smoke — KPIs + Registered Clients + Details */}
+      <section id="admin-live-directory" className="scroll-mt-24 bg-transparent text-slate-900 px-4 sm:px-8 pt-14 pb-12">
         <div className="max-w-[1280px] mx-auto space-y-10">
           {/* Top KPI Strip */}
           <ScrollReveal>

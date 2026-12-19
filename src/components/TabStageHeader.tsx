@@ -22,13 +22,13 @@ export function TabStageHeader({ eyebrow, title, highlight }: TabStageHeaderProp
         </h1>
       </div>
 
-      {/* Long gradual dissolve so the prism rays spread deep downward behind the cards */}
+      {/* Long gradual dissolve so the prism rays blend into the live lavender smoke background */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 h-64 z-10"
         style={{
           background:
-            'linear-gradient(180deg, rgba(7,6,15,0) 0%, rgba(248,250,252,0.18) 38%, rgba(248,250,252,0.68) 72%, #F8FAFC 100%)',
+            'linear-gradient(180deg, rgba(7,6,15,0) 0%, rgba(235,225,254,0.22) 45%, rgba(243,236,255,0.58) 78%, rgba(243,236,255,0) 100%)',
         }}
       />
     </section>

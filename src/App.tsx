@@ -6,6 +6,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { AiBurstTransition } from './components/AiBurstTransition';
 import { AuthScreen } from './components/AuthScreen';
 import { LandingShowcase } from './components/LandingShowcase';
+import { LavenderSmokeCanvas } from './components/LavenderSmokeCanvas';
 import { TopNav } from './components/TopNav';
 
 const EmbedFlow3DScene = lazy(() =>
@@ -226,11 +227,12 @@ export default function App() {
     const isAuthOpen = showAuth || recoveryMode;
     return (
       <div className="relative min-h-screen">
+        {!isAuthOpen && <LavenderSmokeCanvas variant="hero" />}
         <Suspense
           fallback={
             <div
               className="fixed inset-0 z-0 pointer-events-none"
-              style={{ background: 'linear-gradient(180deg, #dde4fb 0%, #cfd9f8 65%, #9caee8 100%)' }}
+              style={{ background: 'linear-gradient(180deg, #f3ecff 0%, #dfd0fe 55%, #b89af6 100%)' }}
             />
           }
         >
@@ -282,7 +284,8 @@ export default function App() {
           label={burstLabel}
           onComplete={handleBurstComplete}
         />
-        <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
+        <div className="min-h-screen flex flex-col bg-transparent text-slate-900 relative workspace-reveal">
+          <LavenderSmokeCanvas variant="dashboard" />
           <TopNav
             mode="admin"
             user={admin}
@@ -337,7 +340,8 @@ export default function App() {
         label={burstLabel}
         onComplete={handleBurstComplete}
       />
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
+      <div className="min-h-screen flex flex-col bg-transparent text-slate-900 relative workspace-reveal">
+        <LavenderSmokeCanvas variant="dashboard" />
         <TopNav
           mode="client"
           user={owner}
