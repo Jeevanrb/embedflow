@@ -124,6 +124,7 @@ export interface ChatbotConfig {
   botName: string;
   welcomeMessage: string;
   brandColor: string;
+  avatarId?: string;
   aiProvider: AIProvider;
   model: string;
   hasApiKey: boolean;

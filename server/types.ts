@@ -33,6 +33,7 @@ export interface ChatbotConfigRecord {
   bot_name: string;
   welcome_message: string;
   brand_color: string;
+  avatar_id?: string;
   ai_provider: AIProvider;
   model: string;
   encrypted_api_key: string | null;

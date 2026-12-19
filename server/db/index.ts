@@ -33,6 +33,7 @@ export async function createDatabaseClient(options?: {
     await pool.query(`ALTER TABLE owners ADD COLUMN IF NOT EXISTS contact_details TEXT`);
     await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS access_permission_granted INTEGER NOT NULL DEFAULT 1`);
     await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS permission_granted_at TEXT`);
+    await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS avatar_id TEXT NOT NULL DEFAULT 'astra-orb'`);
     return {
       dialect: 'postgres',
       async query<T>(sql: string, params: SqlParam[] = []): Promise<T[]> {
@@ -79,6 +80,12 @@ export async function createDatabaseClient(options?: {
   }
   if (!websiteColNames.has('permission_granted_at')) {
     sqlite.exec(`ALTER TABLE websites ADD COLUMN permission_granted_at TEXT`);
+  }
+
+  const configColumns = sqlite.prepare(`PRAGMA table_info(chatbot_configs)`).all() as { name: string }[];
+  const configColNames = new Set(configColumns.map((c) => c.name));
+  if (!configColNames.has('avatar_id')) {
+    sqlite.exec(`ALTER TABLE chatbot_configs ADD COLUMN avatar_id TEXT NOT NULL DEFAULT 'astra-orb'`);
   }
 
   return {

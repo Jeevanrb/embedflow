@@ -1,8 +1,67 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Lock, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Globe2,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  Zap,
+} from 'lucide-react';
 import { api, setAuthToken } from '../api';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { AdminProfile, OwnerProfile, PortalMode } from '../types';
+
+interface PasswordInputProps {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  required?: boolean;
+  minLength?: number;
+  autoComplete?: string;
+}
+
+function PasswordInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+  required = true,
+  minLength,
+  autoComplete,
+}: PasswordInputProps) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="relative">
+      <input
+        id={id}
+        type={visible ? 'text' : 'password'}
+        required={required}
+        minLength={minLength}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full h-11 pl-3.5 pr-11 rounded-lg bg-white/[0.05] border border-white/20 text-sm text-white placeholder-slate-400 transition-colors focus:outline-none focus:border-sky-300/70 focus:bg-white/[0.07] focus:ring-2 focus:ring-sky-400/20"
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((prev) => !prev)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        aria-pressed={visible}
+        className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+      >
+        {visible ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
 
 interface AuthScreenProps {
   portalMode: PortalMode;
@@ -374,33 +433,76 @@ export function AuthScreen({
   };
 
   return (
-    <div className="min-h-screen relative lg:grid lg:grid-cols-12 bg-[#070B14] text-white overflow-hidden">
-      {/* Atmospheric horizon backdrop */}
-      <div className="pointer-events-none fixed inset-0 z-0">
+    <div className="min-h-screen relative lg:grid lg:grid-cols-12 bg-[#060913] text-white overflow-hidden">
+      {/* Rich animated aurora & prism horizon backdrop */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 22% 28%, rgba(56, 189, 248, 0.16), transparent 45%), radial-gradient(circle at 78% 18%, rgba(59, 130, 246, 0.14), transparent 42%), linear-gradient(180deg, #091122 0%, #0E172A 48%, #060913 100%)',
+              'linear-gradient(155deg, #070d1f 0%, #0d122d 38%, #0a1026 70%, #050812 100%)',
           }}
         />
+        {/* Subtle luminous grid texture */}
+        <div
+          className="absolute inset-0 opacity-[0.14]"
+          style={{
+            backgroundImage:
+              'radial-gradient(rgba(148, 163, 184, 0.45) 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+            maskImage: 'radial-gradient(ellipse 80% 75% at 32% 45%, black 20%, transparent 100%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 80% 75% at 32% 45%, black 20%, transparent 100%)',
+          }}
+        />
+        {/* Drifting aurora orbs (GPU-composited) */}
+        <div
+          className="auth-orb-a absolute -top-28 -left-24 w-[560px] h-[560px] rounded-full blur-[110px] opacity-40"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(99, 102, 241, 0.72) 0%, rgba(56, 189, 248, 0.35) 45%, transparent 72%)',
+          }}
+        />
+        <div
+          className="auth-orb-b absolute top-[18%] left-[22%] w-[460px] h-[460px] rounded-full blur-[120px] opacity-30"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(168, 85, 247, 0.65) 0%, rgba(236, 72, 153, 0.25) 48%, transparent 74%)',
+          }}
+        />
+        <div
+          className="auth-orb-c absolute -bottom-32 right-[12%] w-[520px] h-[520px] rounded-full blur-[120px] opacity-28"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(14, 165, 233, 0.62) 0%, rgba(79, 70, 229, 0.28) 50%, transparent 74%)',
+          }}
+        />
+        {/* Soft diagonal prism light beam */}
+        <div
+          className="auth-beam absolute -top-1/4 left-[8%] w-[420px] h-[145%] opacity-35"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(129, 140, 248, 0) 0%, rgba(56, 189, 248, 0.16) 42%, rgba(168, 85, 247, 0.14) 62%, rgba(129, 140, 248, 0) 100%)',
+            filter: 'blur(36px)',
+          }}
+        />
+        {/* Layered mountain silhouette */}
         <svg
           viewBox="0 0 1440 640"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className="absolute bottom-0 left-0 w-full h-[62%] opacity-65"
+          className="absolute bottom-0 left-0 w-full h-[58%] opacity-75"
         >
           <defs>
             <linearGradient id="mtn-far" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1E293B" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#090F1D" stopOpacity="0.95" />
+              <stop offset="0%" stopColor="#312e81" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#090F1D" stopOpacity="0.96" />
             </linearGradient>
             <linearGradient id="mtn-mid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#162033" stopOpacity="0.9" />
+              <stop offset="0%" stopColor="#1e293b" stopOpacity="0.65" />
               <stop offset="100%" stopColor="#050811" stopOpacity="1" />
             </linearGradient>
             <linearGradient id="mtn-near" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0B1324" stopOpacity="0.96" />
+              <stop offset="0%" stopColor="#0B1324" stopOpacity="0.94" />
               <stop offset="100%" stopColor="#03060C" stopOpacity="1" />
             </linearGradient>
           </defs>
@@ -420,9 +522,13 @@ export function AuthScreen({
       </div>
 
       {/* Left 6 columns: Brand Showcase */}
-      <div className="relative z-10 lg:col-span-6 p-8 sm:p-12 lg:p-16 flex flex-col justify-between min-h-[240px] lg:min-h-screen">
+      <div className="relative z-10 lg:col-span-6 p-8 sm:p-12 lg:p-16 flex flex-col justify-between min-h-[250px] lg:min-h-screen">
         <div key={`brand-title-${portalMode}-${view}`} className="tab-panel-enter">
-          <p className="text-2xl sm:text-3xl font-bold tracking-tight text-white/95 leading-snug">
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.07] border border-white/15 text-[11px] font-medium tracking-[0.12em] uppercase text-sky-200/90 mb-5 backdrop-blur-md">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+            {portalMode === 'admin' ? 'Admin Control Center' : 'AI Chatbot Production Studio'}
+          </span>
+          <p className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-[1.12]">
             {portalMode === 'admin' ? (
               <>
                 Admin
@@ -446,28 +552,54 @@ export function AuthScreen({
         </div>
 
         <div className="my-10 lg:my-0 flex flex-col items-center text-center max-w-md mx-auto">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-white text-slate-950 flex items-center justify-center shadow-lg shadow-blue-950/50">
-              <ShieldCheck className="w-7 h-7" aria-hidden="true" />
+          <div className="auth-float flex items-center gap-4">
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="absolute -inset-2 rounded-3xl bg-gradient-to-br from-indigo-500/50 via-sky-400/40 to-fuchsia-500/40 blur-lg opacity-80"
+              />
+              <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-white via-slate-50 to-indigo-100 text-slate-950 flex items-center justify-center shadow-2xl shadow-indigo-950/60 ring-1 ring-white/40">
+                <ShieldCheck className="w-8 h-8 text-indigo-700" aria-hidden="true" />
+              </div>
             </div>
-            <span className="text-4xl sm:text-5xl font-bold tracking-tight text-white">EmbedFlow</span>
+            <span className="text-4xl sm:text-5xl font-bold tracking-tight bg-gradient-to-r from-white via-sky-100 to-indigo-200 bg-clip-text text-transparent">
+              EmbedFlow
+            </span>
           </div>
 
-          <p className="mt-5 text-sm sm:text-base text-slate-200/90 leading-relaxed">
+          <p className="mt-6 text-sm sm:text-base text-slate-200/90 leading-relaxed max-w-sm">
             {portalMode === 'admin'
-              ? 'Manage registered clients, inspect chatbot configurations, and deliver isolated website embed codes.'
-              : 'Enter your details and connect your website to launch a prompt-hardened AI assistant in minutes.'}
+              ? 'Manage registered clients, inspect chatbot configurations, and deliver origin-locked website embed codes.'
+              : 'Connect your website, pick a 3D AI avatar, and launch a prompt-hardened assistant in minutes.'}
           </p>
+
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/12 text-xs text-slate-200/90 backdrop-blur-md">
+              <Globe2 className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+              Origin-Locked Embeds
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/12 text-xs text-slate-200/90 backdrop-blur-md">
+              <Zap className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+              3D Bot Avatars
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/12 text-xs text-slate-200/90 backdrop-blur-md">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+              Injection Defense
+            </span>
+          </div>
         </div>
 
-        <div className="hidden lg:flex items-center justify-between text-xs text-slate-400/80">
+        <div className="hidden lg:flex items-center justify-between text-xs text-slate-400/85">
           <span>EmbedFlow Multi-Tenant Chatbot Platform</span>
-          <span>{isSupabaseConfigured ? 'Supabase Auth Active' : 'Local Auth Mode'}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            {isSupabaseConfigured ? 'Supabase Auth Active' : 'Local Auth Mode'}
+          </span>
         </div>
       </div>
 
       {/* Right 6 columns: Frosted Glass Authentication Panel */}
-      <main className="relative z-10 lg:col-span-6 backdrop-blur-2xl bg-slate-950/65 border-t lg:border-t-0 lg:border-l border-white/10 flex flex-col items-center justify-start pt-8 sm:pt-12 lg:pt-16 pb-10 px-6 sm:px-10 lg:px-14">
+      <main className="relative z-10 lg:col-span-6 backdrop-blur-2xl bg-slate-950/55 border-t lg:border-t-0 lg:border-l border-white/10 shadow-[inset_1px_0_0_rgba(255,255,255,0.06)] flex flex-col items-center justify-start pt-8 sm:pt-12 lg:pt-16 pb-10 px-6 sm:px-10 lg:px-14">
         <div className="w-full max-w-md min-h-[620px] flex flex-col">
           {/* Client vs Admin Interface Switcher with smooth sliding indicator */}
           <div
@@ -552,14 +684,12 @@ export function AuthScreen({
                   <label htmlFor="admin-password" className="block text-xs font-medium text-slate-300 mb-1.5">
                     Admin Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="admin-password"
-                    type="password"
-                    required
                     value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
+                    onChange={setAdminPassword}
                     placeholder="Enter admin password"
-                    className="w-full h-11 px-3.5 rounded-lg bg-white/[0.04] border border-white/20 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-white/60 focus:ring-2 focus:ring-white/15"
+                    autoComplete="current-password"
                   />
                 </div>
 
@@ -743,15 +873,13 @@ export function AuthScreen({
                   <label htmlFor="new-password" className="block text-xs font-medium text-slate-300 mb-1.5">
                     New Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="new-password"
-                    type="password"
-                    required
                     minLength={8}
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={setNewPassword}
                     placeholder="Min. 8 characters"
-                    className="w-full h-11 px-3.5 rounded-lg bg-white/[0.04] border border-white/20 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-white/60 focus:ring-2 focus:ring-white/15"
+                    autoComplete="new-password"
                   />
                 </div>
 
@@ -759,15 +887,13 @@ export function AuthScreen({
                   <label htmlFor="confirm-new-password" className="block text-xs font-medium text-slate-300 mb-1.5">
                     Confirm New Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="confirm-new-password"
-                    type="password"
-                    required
                     minLength={8}
                     value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    onChange={setConfirmNewPassword}
                     placeholder="Repeat new password"
-                    className="w-full h-11 px-3.5 rounded-lg bg-white/[0.04] border border-white/20 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-white/60 focus:ring-2 focus:ring-white/15"
+                    autoComplete="new-password"
                   />
                 </div>
 
@@ -871,15 +997,13 @@ export function AuthScreen({
                   <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300 mb-1.5">
                     Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="auth-password"
-                    type="password"
-                    required
                     minLength={8}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={setPassword}
                     placeholder="Min. 8 characters"
-                    className="w-full h-11 px-3.5 rounded-lg bg-white/[0.04] border border-white/20 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-white/60 focus:ring-2 focus:ring-white/15"
+                    autoComplete={view === 'register' ? 'new-password' : 'current-password'}
                   />
                 </div>
 
@@ -888,15 +1012,13 @@ export function AuthScreen({
                     <label htmlFor="auth-confirm-password" className="block text-xs font-medium text-slate-300 mb-1.5">
                       Confirm Password
                     </label>
-                    <input
+                    <PasswordInput
                       id="auth-confirm-password"
-                      type="password"
-                      required
                       minLength={8}
                       value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      onChange={setConfirmPassword}
                       placeholder="Repeat password"
-                      className="w-full h-11 px-3.5 rounded-lg bg-white/[0.04] border border-white/20 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-white/60 focus:ring-2 focus:ring-white/15"
+                      autoComplete="new-password"
                     />
                   </div>
                 )}

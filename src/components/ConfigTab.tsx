@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Check, Save } from 'lucide-react';
 import { api } from '../api';
+import { BOT_AVATARS, DEFAULT_BOT_AVATAR, getBotAvatar, type BotAvatarId } from '../lib/botAvatars';
 import { RibbonWaveCanvas } from './RibbonWaveCanvas';
 import { ScrollReveal } from './ScrollReveal';
 import { TabStageHeader } from './TabStageHeader';
@@ -21,6 +22,7 @@ export function ConfigTab({ website, onSaved }: ConfigTabProps) {
   const [botName, setBotName] = useState('');
   const [welcomeMessage, setWelcomeMessage] = useState('');
   const [brandColor, setBrandColor] = useState('#2563EB');
+  const [avatarId, setAvatarId] = useState<BotAvatarId>(DEFAULT_BOT_AVATAR);
   const [systemInstructions, setSystemInstructions] = useState('');
 
   const hydrate = (cfg: ChatbotConfig) => {
@@ -28,6 +30,7 @@ export function ConfigTab({ website, onSaved }: ConfigTabProps) {
     setBotName(cfg.botName);
     setWelcomeMessage(cfg.welcomeMessage);
     setBrandColor(cfg.brandColor);
+    setAvatarId(getBotAvatar(cfg.avatarId).id);
     setSystemInstructions(cfg.systemInstructions);
   };
 
@@ -62,6 +65,7 @@ export function ConfigTab({ website, onSaved }: ConfigTabProps) {
         botName,
         welcomeMessage,
         brandColor,
+        avatarId,
         systemInstructions,
       });
       hydrate(res.config);
@@ -167,6 +171,70 @@ export function ConfigTab({ website, onSaved }: ConfigTabProps) {
               placeholder="Tone, response style, and escalation contact"
               className="w-full p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             />
+          </div>
+        </section>
+
+        {/* 3D Chatbot Avatar Selector */}
+        <section className="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">3D Chatbot Avatar</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Choose the 3D avatar displayed on your embedded website launcher and chat header.
+              </p>
+            </div>
+            {/* Live floating preview pill */}
+            <div
+              className="inline-flex items-center gap-2.5 pl-2 pr-4 py-1.5 rounded-full text-white shadow-md shrink-0 self-start sm:self-auto"
+              style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : '#2563EB' }}
+            >
+              <span
+                className="w-9 h-9 rounded-full bg-white/20 p-1 inline-flex items-center justify-center avatar-float"
+                aria-hidden="true"
+                dangerouslySetInnerHTML={{ __html: getBotAvatar(avatarId).svg }}
+              />
+              <span className="text-xs font-semibold truncate max-w-[140px]">
+                {botName.trim() || `${website.name} Assistant`}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Select 3D chatbot avatar">
+            {BOT_AVATARS.map((avatar) => {
+              const selected = avatarId === avatar.id;
+              return (
+                <button
+                  key={avatar.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setAvatarId(avatar.id)}
+                  className={`group relative rounded-2xl border p-4 text-left transition-all duration-200 flex flex-col items-center text-center ${
+                    selected
+                      ? 'border-indigo-500 bg-indigo-50/60 ring-2 ring-indigo-500/25 shadow-sm'
+                      : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:-translate-y-0.5 hover:shadow-sm'
+                  }`}
+                >
+                  {selected && (
+                    <span className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-indigo-600 text-white inline-flex items-center justify-center shadow-sm">
+                      <Check className="w-3 h-3" aria-hidden="true" />
+                    </span>
+                  )}
+                  <div
+                    className={`w-16 h-16 rounded-2xl flex items-center justify-center p-1.5 transition-transform duration-300 group-hover:scale-110 ${
+                      selected ? 'avatar-float' : ''
+                    }`}
+                    style={{
+                      filter: `drop-shadow(0 10px 14px ${avatar.accent}35)`,
+                    }}
+                    aria-hidden="true"
+                    dangerouslySetInnerHTML={{ __html: avatar.svg }}
+                  />
+                  <span className="mt-2.5 text-sm font-semibold text-slate-900">{avatar.name}</span>
+                  <span className="text-[11px] text-slate-500">{avatar.tagline}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
 

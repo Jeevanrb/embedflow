@@ -101,3 +101,94 @@
 .animate-slow-spin {
   animation: slowSpin 18s linear infinite;
 }
+
+@keyframes authOrbDriftA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(42px, -32px, 0) scale(1.08);
+  }
+}
+
+@keyframes authOrbDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-36px, 28px, 0) scale(1.1);
+  }
+}
+
+@keyframes authOrbDriftC {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, 34px, 0) scale(0.95);
+  }
+}
+
+@keyframes authFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes avatarFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0) rotate(1.5deg);
+  }
+}
+
+@keyframes authShimmer {
+  0%, 100% {
+    opacity: 0.28;
+    transform: translate3d(-6%, 0, 0) rotate(-18deg);
+  }
+  50% {
+    opacity: 0.5;
+    transform: translate3d(6%, 0, 0) rotate(-15deg);
+  }
+}
+
+.auth-orb-a {
+  animation: authOrbDriftA 14s ease-in-out infinite;
+}
+
+.auth-orb-b {
+  animation: authOrbDriftB 18s ease-in-out infinite;
+}
+
+.auth-orb-c {
+  animation: authOrbDriftC 16s ease-in-out infinite;
+}
+
+.auth-float {
+  animation: authFloat 5.5s ease-in-out infinite;
+}
+
+.avatar-float {
+  animation: avatarFloat 3.6s ease-in-out infinite;
+}
+
+.auth-beam {
+  animation: authShimmer 11s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-orb-a,
+  .auth-orb-b,
+  .auth-orb-c,
+  .auth-float,
+  .avatar-float,
+  .auth-beam {
+    animation: none;
+  }
+}

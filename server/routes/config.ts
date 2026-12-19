@@ -9,6 +9,20 @@ const VALID_PROVIDERS: Set<AIProvider> = new Set(['knowledge_only']);
 
 const VALID_STRICTNESS: Set<SecurityStrictness> = new Set(['relaxed', 'balanced', 'strict']);
 
+const VALID_AVATARS = new Set([
+  'astra-orb',
+  'nova-bot',
+  'prism-core',
+  'halo-guardian',
+  'solar-spark',
+  'echo-cube',
+]);
+
+function normalizeAvatarId(input: unknown): string {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  return VALID_AVATARS.has(raw) ? raw : 'astra-orb';
+}
+
 function isValidHexColor(color: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(color.trim());
 }
@@ -41,6 +55,7 @@ export function createConfigRouter(db: DatabaseClient): Router {
         botName: config.bot_name,
         welcomeMessage: config.welcome_message,
         brandColor: config.brand_color,
+        avatarId: normalizeAvatarId(config.avatar_id),
         aiProvider: 'knowledge_only' as AIProvider,
         model: 'local-extractive-rag',
         hasApiKey: false,
@@ -71,6 +86,7 @@ export function createConfigRouter(db: DatabaseClient): Router {
       const botName = String(req.body?.botName ?? existing.bot_name).trim();
       const welcomeMessage = String(req.body?.welcomeMessage ?? existing.welcome_message).trim();
       const brandColorRaw = String(req.body?.brandColor ?? existing.brand_color).trim();
+      const avatarId = normalizeAvatarId(req.body?.avatarId ?? existing.avatar_id);
       const requestedProvider = req.body?.aiProvider !== undefined ? String(req.body.aiProvider) : 'knowledge_only';
       const aiProvider: AIProvider = VALID_PROVIDERS.has(requestedProvider as AIProvider)
         ? (requestedProvider as AIProvider)
@@ -112,6 +128,7 @@ export function createConfigRouter(db: DatabaseClient): Router {
           bot_name = ?,
           welcome_message = ?,
           brand_color = ?,
+          avatar_id = ?,
           ai_provider = ?,
           model = ?,
           encrypted_api_key = NULL,
@@ -127,6 +144,7 @@ export function createConfigRouter(db: DatabaseClient): Router {
           botName,
           welcomeMessage,
           brandColorRaw,
+          avatarId,
           aiProvider,
           model,
           temperature,
@@ -160,6 +178,7 @@ export function createConfigRouter(db: DatabaseClient): Router {
           botName,
           welcomeMessage,
           brandColor: brandColorRaw,
+          avatarId,
           aiProvider,
           model,
           hasApiKey: false,

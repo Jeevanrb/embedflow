@@ -187,6 +187,7 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       botName: config?.bot_name ?? `${website.name} Assistant`,
       welcomeMessage: config?.welcome_message ?? 'Hello! How can I help you today?',
       brandColor: config?.brand_color ?? '#2563EB',
+      avatarId: config?.avatar_id ?? 'astra-orb',
     });
   });
 
