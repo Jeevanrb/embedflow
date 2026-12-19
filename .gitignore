@@ -11,3 +11,6 @@ supabase/.temp/
 *.log
 .env*
 !.env.example
+
+# Local Netlify folder
+.netlify
