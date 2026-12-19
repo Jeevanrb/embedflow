@@ -373,7 +373,7 @@ test('Multi-website RAG knowledge-learning benchmark: PDF, FAQ, CSV, HTML crawle
         chunks,
         history: [],
       });
-      if (!reply.grounded && reply.reply.toLowerCase().includes("don't have enough information")) {
+      if (!reply.grounded && reply.reply.toLowerCase().includes("couldn't find an exact answer")) {
         honestRefusals++;
       }
     }

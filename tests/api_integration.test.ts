@@ -196,7 +196,7 @@ test('End-to-end multi-tenant registration, isolation, RAG chat, security blocki
     });
     assert.equal(chatUnavailable.status, 200);
     assert.ok(!chatUnavailable.data.reply.includes('7 AM to 9 PM'));
-    assert.ok(chatUnavailable.data.reply.toLowerCase().includes("don't have enough information"));
+    assert.ok(chatUnavailable.data.reply.toLowerCase().includes("couldn't find an exact answer"));
 
     // 9. Jailbreak attempt is blocked and logged to Website A's security events
     const chatJailbreak = await jsonReq(srv.baseUrl, '/api/widget/chat', {
