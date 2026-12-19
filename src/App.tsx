@@ -10,6 +10,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { ConfigTab } from './components/ConfigTab';
 import { ConversationsTab } from './components/ConversationsTab';
 import { KnowledgeTab } from './components/KnowledgeTab';
+import { LandingShowcase } from './components/LandingShowcase';
 import { OverviewTab } from './components/OverviewTab';
 import { TopNav } from './components/TopNav';
 import { WebsitesTab } from './components/WebsitesTab';
@@ -41,6 +42,7 @@ export default function App() {
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [bootingDemo, setBootingDemo] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
   const [burstActive, setBurstActive] = useState(false);
   const [burstLabel, setBurstLabel] = useState('Initializing AI Workspace');
 
@@ -202,25 +204,39 @@ export default function App() {
   }
 
   if (!owner && !admin) {
+    if (!showAuth && !recoveryMode) {
+      return (
+        <LandingShowcase
+          onEnterAuth={(mode) => {
+            if (mode) setPortalMode(mode);
+            setShowAuth(true);
+          }}
+        />
+      );
+    }
+
     return (
-      <AuthScreen
-        portalMode={portalMode}
-        onSelectPortal={setPortalMode}
-        recoveryMode={recoveryMode}
-        onRecoveryComplete={() => setRecoveryMode(false)}
-        onAuthenticated={({ owner: nextOwner }) => {
-          setPortalMode('client');
-          setBurstLabel('Launching AI Workspace');
-          setBurstActive(true);
-          setOwner(nextOwner);
-        }}
-        onAdminAuthenticated={(nextAdmin) => {
-          setPortalMode('admin');
-          setBurstLabel('Launching Admin Console');
-          setBurstActive(true);
-          setAdmin(nextAdmin);
-        }}
-      />
+      <div className="tab-panel-enter">
+        <AuthScreen
+          portalMode={portalMode}
+          onSelectPortal={setPortalMode}
+          recoveryMode={recoveryMode}
+          onRecoveryComplete={() => setRecoveryMode(false)}
+          onBackToShowcase={() => setShowAuth(false)}
+          onAuthenticated={({ owner: nextOwner }) => {
+            setPortalMode('client');
+            setBurstLabel('Launching AI Workspace');
+            setBurstActive(true);
+            setOwner(nextOwner);
+          }}
+          onAdminAuthenticated={(nextAdmin) => {
+            setPortalMode('admin');
+            setBurstLabel('Launching Admin Console');
+            setBurstActive(true);
+            setAdmin(nextAdmin);
+          }}
+        />
+      </div>
     );
   }
 

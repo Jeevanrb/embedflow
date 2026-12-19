@@ -183,13 +183,27 @@
   animation: authShimmer 11s ease-in-out infinite;
 }
 
+@keyframes efConduitFlow {
+  from {
+    stroke-dashoffset: 52;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ef-conduit-flow {
+  animation: efConduitFlow 1.8s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .auth-orb-a,
   .auth-orb-b,
   .auth-orb-c,
   .auth-float,
   .avatar-float,
-  .auth-beam {
+  .auth-beam,
+  .ef-conduit-flow {
     animation: none;
   }
 }

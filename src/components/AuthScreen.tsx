@@ -70,6 +70,7 @@ interface AuthScreenProps {
   onAdminAuthenticated: (admin: AdminProfile) => void;
   recoveryMode?: boolean;
   onRecoveryComplete?: () => void;
+  onBackToShowcase?: () => void;
 }
 
 type ClientView = 'login' | 'register' | 'verify-otp' | 'forgot-password' | 'reset-password';
@@ -81,6 +82,7 @@ export function AuthScreen({
   onAdminAuthenticated,
   recoveryMode = false,
   onRecoveryComplete,
+  onBackToShowcase,
 }: AuthScreenProps) {
   const [view, setView] = useState<ClientView>(recoveryMode ? 'reset-password' : 'login');
   const [name, setName] = useState('');
@@ -524,6 +526,16 @@ export function AuthScreen({
       {/* Left 6 columns: Brand Showcase */}
       <div className="relative z-10 lg:col-span-6 p-8 sm:p-12 lg:p-16 flex flex-col justify-between min-h-[250px] lg:min-h-screen">
         <div key={`brand-title-${portalMode}-${view}`} className="tab-panel-enter">
+          {onBackToShowcase && (
+            <button
+              type="button"
+              onClick={onBackToShowcase}
+              className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              Back to Overview
+            </button>
+          )}
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.07] border border-white/15 text-[11px] font-medium tracking-[0.12em] uppercase text-sky-200/90 mb-5 backdrop-blur-md">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
             {portalMode === 'admin' ? 'Admin Control Center' : 'AI Chatbot Production Studio'}
