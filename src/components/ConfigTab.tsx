@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Save } from 'lucide-react';
 import { api } from '../api';
 import { BOT_AVATARS, DEFAULT_BOT_AVATAR, getBotAvatar, type BotAvatarId } from '../lib/botAvatars';
+import { getCachedConfig, setCachedConfig } from '../lib/tabCache';
 import { RibbonWaveCanvas } from './RibbonWaveCanvas';
 import { ScrollReveal } from './ScrollReveal';
 import { TabStageHeader } from './TabStageHeader';
@@ -13,19 +14,21 @@ interface ConfigTabProps {
 }
 
 export function ConfigTab({ website, onSaved }: ConfigTabProps) {
-  const [config, setConfig] = useState<ChatbotConfig | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedConfig(website.id) ?? null;
+  const [config, setConfig] = useState<ChatbotConfig | null>(initialCached);
+  const [loading, setLoading] = useState(!initialCached);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const [botName, setBotName] = useState('');
-  const [welcomeMessage, setWelcomeMessage] = useState('');
-  const [brandColor, setBrandColor] = useState('#2563EB');
-  const [avatarId, setAvatarId] = useState<BotAvatarId>(DEFAULT_BOT_AVATAR);
-  const [systemInstructions, setSystemInstructions] = useState('');
+  const [botName, setBotName] = useState(initialCached?.botName ?? '');
+  const [welcomeMessage, setWelcomeMessage] = useState(initialCached?.welcomeMessage ?? '');
+  const [brandColor, setBrandColor] = useState(initialCached?.brandColor ?? '#2563EB');
+  const [avatarId, setAvatarId] = useState<BotAvatarId>(getBotAvatar(initialCached?.avatarId).id);
+  const [systemInstructions, setSystemInstructions] = useState(initialCached?.systemInstructions ?? '');
 
   const hydrate = (cfg: ChatbotConfig) => {
+    setCachedConfig(website.id, cfg);
     setConfig(cfg);
     setBotName(cfg.botName);
     setWelcomeMessage(cfg.welcomeMessage);
@@ -36,7 +39,13 @@ export function ConfigTab({ website, onSaved }: ConfigTabProps) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const cached = getCachedConfig(website.id);
+    if (cached) {
+      hydrate(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     setSuccess(null);
     api
@@ -45,7 +54,9 @@ export function ConfigTab({ website, onSaved }: ConfigTabProps) {
         if (active) hydrate(res.config);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load configuration.');
+        if (active && !cached) {
+          setError(err instanceof Error ? err.message : 'Failed to load configuration.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);

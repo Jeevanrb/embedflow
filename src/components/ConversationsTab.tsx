@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
+import {
+  getCachedConversations,
+  getCachedMessages,
+  setCachedConversations,
+  setCachedMessages,
+} from '../lib/tabCache';
 import { RibbonWaveCanvas } from './RibbonWaveCanvas';
 import { ScrollReveal } from './ScrollReveal';
 import { TabStageHeader } from './TabStageHeader';
@@ -29,30 +35,44 @@ function decisionLabel(decision: string | null): { text: string; cls: string } {
 }
 
 export function ConversationsTab({ website }: ConversationsTabProps) {
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ConversationMessage[]>([]);
-  const [loadingList, setLoadingList] = useState(true);
+  const initialConversations = getCachedConversations(website.id) ?? [];
+  const initialSelected = initialConversations[0]?.id ?? null;
+  const initialMessages = initialSelected ? getCachedMessages(website.id, initialSelected) ?? [] : [];
+
+  const [conversations, setConversations] = useState<ConversationSummary[]>(initialConversations);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelected);
+  const [messages, setMessages] = useState<ConversationMessage[]>(initialMessages);
+  const [loadingList, setLoadingList] = useState(!getCachedConversations(website.id));
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    setLoadingList(true);
+    const cached = getCachedConversations(website.id);
+    if (cached) {
+      setConversations(cached);
+      setSelectedId((prev) => (prev && cached.some((c) => c.id === prev) ? prev : cached[0]?.id ?? null));
+      setLoadingList(false);
+    } else {
+      setLoadingList(true);
+      setSelectedId(null);
+      setMessages([]);
+    }
     setError(null);
-    setSelectedId(null);
-    setMessages([]);
     api
       .listConversations(website.id)
       .then((res) => {
         if (!active) return;
+        setCachedConversations(website.id, res.conversations);
         setConversations(res.conversations);
-        if (res.conversations.length > 0) {
-          setSelectedId(res.conversations[0].id);
-        }
+        setSelectedId((prev) =>
+          prev && res.conversations.some((c) => c.id === prev) ? prev : res.conversations[0]?.id ?? null,
+        );
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load conversations.');
+        if (active && !cached) {
+          setError(err instanceof Error ? err.message : 'Failed to load conversations.');
+        }
       })
       .finally(() => {
         if (active) setLoadingList(false);
@@ -68,14 +88,24 @@ export function ConversationsTab({ website }: ConversationsTabProps) {
       return;
     }
     let active = true;
-    setLoadingMsgs(true);
+    const cachedMsgs = getCachedMessages(website.id, selectedId);
+    if (cachedMsgs) {
+      setMessages(cachedMsgs);
+      setLoadingMsgs(false);
+    } else {
+      setLoadingMsgs(true);
+    }
     api
       .getConversationMessages(website.id, selectedId)
       .then((res) => {
-        if (active) setMessages(res.messages);
+        if (!active) return;
+        setCachedMessages(website.id, selectedId, res.messages);
+        setMessages(res.messages);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load messages.');
+        if (active && !cachedMsgs) {
+          setError(err instanceof Error ? err.message : 'Failed to load messages.');
+        }
       })
       .finally(() => {
         if (active) setLoadingMsgs(false);

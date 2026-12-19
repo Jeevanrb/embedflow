@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api, setAuthToken } from './api';
+import { clearTabCache, setCachedConfig, setCachedConversations } from './lib/tabCache';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { AdminOverviewTab } from './components/AdminOverviewTab';
 import { AdminWidgetTab } from './components/AdminWidgetTab';
@@ -100,7 +101,16 @@ export default function App() {
       return;
     }
     void loadOverview(activeWebsiteId);
-  }, [owner, activeWebsiteId, activeTab, loadOverview]);
+    // Background prefetch Config and Conversations so tab switches render instantly
+    void api
+      .getConfig(activeWebsiteId)
+      .then((res) => setCachedConfig(activeWebsiteId, res.config))
+      .catch(() => {});
+    void api
+      .listConversations(activeWebsiteId)
+      .then((res) => setCachedConversations(activeWebsiteId, res.conversations))
+      .catch(() => {});
+  }, [owner, activeWebsiteId, loadOverview]);
 
   const loadAdminOverview = useCallback(async () => {
     setLoadingAdminOverview(true);
@@ -121,7 +131,7 @@ export default function App() {
   useEffect(() => {
     if (!admin) return;
     void loadAdminOverview();
-  }, [admin, adminTab, loadAdminOverview]);
+  }, [admin, loadAdminOverview]);
 
   // Restore Supabase session on mount & listen for auth state / password recovery events
   useEffect(() => {
@@ -169,6 +179,7 @@ export default function App() {
       await supabase.auth.signOut().catch(() => {});
     }
     setAuthToken(null);
+    clearTabCache();
     setOwner(null);
     setAdmin(null);
     setAdminOverview(null);
