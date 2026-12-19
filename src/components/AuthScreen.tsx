@@ -435,44 +435,74 @@ export function AuthScreen({
   };
 
   return (
-    <div className="min-h-screen relative z-10 flex flex-col text-[#111936]">
+    <div className="min-h-screen relative z-10 flex flex-col text-[#0f172a] overflow-x-hidden">
+      {/* Clean vibrant pastel-aurora wash behind the Login card (zero 3D features showing through) */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(160deg, rgba(224,231,255,0.72) 0%, rgba(243,244,255,0.58) 45%, rgba(219,234,254,0.68) 100%)',
+          }}
+        />
+        <div
+          className="auth-orb-a absolute -top-24 -left-24 w-[520px] h-[520px] rounded-full blur-[110px] opacity-55"
+          style={{
+            background: 'radial-gradient(circle, rgba(99,102,241,0.45) 0%, rgba(168,85,247,0.22) 52%, transparent 74%)',
+          }}
+        />
+        <div
+          className="auth-orb-b absolute -bottom-24 -right-24 w-[540px] h-[540px] rounded-full blur-[120px] opacity-50"
+          style={{
+            background: 'radial-gradient(circle, rgba(56,189,248,0.42) 0%, rgba(99,102,241,0.24) 55%, transparent 74%)',
+          }}
+        />
+      </div>
+
       {/* Minimal matching top bar */}
-      <header className="relative z-20 h-20 px-6 sm:px-10 lg:px-14 flex items-center justify-between">
+      <header className="relative z-20 h-20 px-5 sm:px-10 lg:px-14 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => onBackToShowcase?.()}
-          className="inline-flex items-center gap-2.5 cursor-pointer focus:outline-none group"
+          className="inline-flex items-center gap-2.5 cursor-pointer focus:outline-none group shrink-0"
         >
-          <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#4338ca] to-[#60a5fa] text-white inline-flex items-center justify-center shadow-md shadow-indigo-500/25 transition-transform group-hover:scale-105">
+          <span className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 text-white inline-flex items-center justify-center shadow-md shadow-indigo-500/30 transition-transform group-hover:scale-105">
             <ShieldCheck className="w-4.5 h-4.5" aria-hidden="true" />
           </span>
-          <span className="text-[19px] font-semibold tracking-tight text-[#111936]">EmbedFlow</span>
+          <span className="text-[19px] font-bold tracking-tight bg-gradient-to-r from-[#0f172a] to-indigo-700 bg-clip-text text-transparent">
+            EmbedFlow
+          </span>
         </button>
 
         {onBackToShowcase && (
           <button
             type="button"
             onClick={onBackToShowcase}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-white/60 hover:bg-white/90 border border-white/85 text-xs font-semibold text-[#1e2952] backdrop-blur-md shadow-sm transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-white/80 hover:bg-white border border-indigo-200/80 text-xs font-semibold text-indigo-900 backdrop-blur-md shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            Back to Showcase
+            <span>Showcase</span>
           </button>
         )}
       </header>
 
-      {/* Centered luminous frosted-glass card floating over the live 3D WebGL scene */}
+      {/* Centered luminous frosted-glass card that BURST-POPS smoothly after exiting the bot's eyes */}
       <main className="relative z-20 flex-1 flex items-start justify-center px-4 sm:px-6 pt-2 pb-12">
-        <div className="w-full max-w-[460px] min-h-[590px] rounded-[28px] bg-white/72 backdrop-blur-2xl border border-white/90 shadow-[0_32px_90px_rgba(67,56,202,0.22),inset_0_1px_0_rgba(255,255,255,0.95)] p-6 sm:p-8 flex flex-col tab-panel-enter">
+        <div className="login-burst-pop relative overflow-hidden w-full max-w-[464px] min-h-[590px] rounded-[28px] bg-white/86 backdrop-blur-2xl border border-white shadow-[0_30px_90px_rgba(67,56,202,0.22),inset_0_1px_0_rgba(255,255,255,1)] p-6 sm:p-8 flex flex-col">
+          {/* Vibrant top prism accent hairline */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400"
+          />
           {/* Client vs Admin Interface Switcher with smooth sliding indicator */}
           <div
-            className="relative grid grid-cols-2 p-1 bg-indigo-100/70 border border-indigo-200/70 rounded-2xl shrink-0"
+            className="relative grid grid-cols-2 p-1 bg-indigo-50/90 border border-indigo-200/80 rounded-2xl shrink-0"
             role="tablist"
             aria-label="Interface selection"
           >
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
+              className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 shadow-md shadow-indigo-500/30 transition-transform duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
                 portalMode === 'admin' ? 'translate-x-full' : 'translate-x-0'
               }`}
             />
@@ -486,7 +516,7 @@ export function AuthScreen({
                 setInfo(null);
               }}
               className={`relative z-10 py-2.5 px-3 text-xs font-semibold rounded-xl transition-colors duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                portalMode === 'client' ? 'text-[#312e81]' : 'text-slate-600 hover:text-[#111936]'
+                portalMode === 'client' ? 'text-white' : 'text-indigo-900/75 hover:text-indigo-950'
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -502,7 +532,7 @@ export function AuthScreen({
                 setInfo(null);
               }}
               className={`relative z-10 py-2.5 px-3 text-xs font-semibold rounded-xl transition-colors duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                portalMode === 'admin' ? 'text-[#312e81]' : 'text-slate-600 hover:text-[#111936]'
+                portalMode === 'admin' ? 'text-white' : 'text-indigo-900/75 hover:text-indigo-950'
               }`}
             >
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -559,7 +589,7 @@ export function AuthScreen({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-11 px-4 rounded-full bg-[#4338ca] hover:bg-[#3730a3] text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 transition-all hover:-translate-y-0.5 disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap mt-2 cursor-pointer"
+                    className="w-full h-11 px-4 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:from-indigo-500 hover:via-violet-500 hover:to-blue-500 text-white text-sm font-semibold shadow-lg shadow-indigo-600/30 hover:shadow-xl hover:shadow-violet-600/35 transition-all hover:-translate-y-0.5 disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap mt-2 cursor-pointer"
                   >
                     {loading ? 'Signing in...' : 'Login as Admin'}
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -914,7 +944,7 @@ export function AuthScreen({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-11 px-4 rounded-full bg-[#4338ca] hover:bg-[#3730a3] text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 transition-all hover:-translate-y-0.5 disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                    className="w-full h-11 px-4 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:from-indigo-500 hover:via-violet-500 hover:to-blue-500 text-white text-sm font-semibold shadow-lg shadow-indigo-600/30 hover:shadow-xl hover:shadow-violet-600/35 transition-all hover:-translate-y-0.5 disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                   >
                     {loading
                       ? 'Please wait...'

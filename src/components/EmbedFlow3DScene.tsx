@@ -1055,18 +1055,31 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         smoothstep(0.77, 0.89, p),
       ];
 
-      // Update each feature object visibility, scale, gentle hover, and progressive line draw
-      for (let i = 0; i < 4; i++) {
-        const rv = reveals[i];
-        const g = featureGroups[i];
-        g.visible = rv > 0.01;
-        const s = 0.2 + rv * 0.78;
-        g.scale.setScalar(s);
-        g.position.y = featurePositions[i][1] + (prefersReduced ? 0 : Math.sin(t * 1.4 + i * 1.5) * 0.1);
-        g.lookAt(camera.position.x, g.position.y, camera.position.z);
+      // When Login/Auth mode is active, hide all 4 feature nodes & connector lines cleanly
+      // so ONLY the serene luminous backdrop sits behind the Login card.
+      if (authModeRef.current) {
+        for (let i = 0; i < 4; i++) {
+          featureGroups[i].visible = false;
+          (connectorMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, 0);
+        }
+        bot.root.visible = false;
+        if (customBotRoot) customBotRoot.visible = false;
+      } else {
+        bot.root.visible = !customBotRoot;
+        if (customBotRoot) customBotRoot.visible = true;
+        // Update each feature object visibility, scale, gentle hover, and progressive line draw
+        for (let i = 0; i < 4; i++) {
+          const rv = reveals[i];
+          const g = featureGroups[i];
+          g.visible = rv > 0.01;
+          const s = 0.2 + rv * 0.78;
+          g.scale.setScalar(s);
+          g.position.y = featurePositions[i][1] + (prefersReduced ? 0 : Math.sin(t * 1.4 + i * 1.5) * 0.1);
+          g.lookAt(camera.position.x, g.position.y, camera.position.z);
 
-        const drawCount = Math.floor(totalIndicesList[i] * lineDraws[i]);
-        (connectorMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, drawCount);
+          const drawCount = Math.floor(totalIndicesList[i] * lineDraws[i]);
+          (connectorMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, drawCount);
+        }
       }
 
       // Feature-specific internal animations
@@ -1166,21 +1179,21 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetFov = 42;
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.012;
       } else if (p > 0.86) {
-        // Fast accelerating dolly-in STRAIGHT INTO the bot's glowing binocular eyes!
+        // Calm, silky cinematic optical glide straight into the bot's glowing binocular eyes
         const accel = diveT * diveT * (3 - 2 * diveT);
         targetPos.set(
-          lerp(0, 0.02, accel),
+          lerp(0, 0.0, accel),
           lerp(4.35, 3.16, accel),
-          lerp(13.0, 0.52, accel),
+          lerp(13.0, 1.45, accel),
         );
-        targetLook.set(0, lerp(1.85, 3.16, accel), 0.15);
-        // Dramatic hyper-zoom FOV rush
-        targetFov = 43 + windIntensity * 30;
-        targetRoll = prefersReduced ? 0 : windIntensity * 0.06;
-        // Center bot's head straight at viewer as camera dives into eyes
-        bot.root.rotation.y += (0 - bot.root.rotation.y) * 0.2;
-        bot.head.rotation.y += (0 - bot.head.rotation.y) * 0.2;
-        bot.head.rotation.x += (0 - bot.head.rotation.x) * 0.2;
+        targetLook.set(0, lerp(1.85, 3.16, accel), 0.12);
+        // Gentle optical lens zoom instead of aggressive warp
+        targetFov = 42 + windIntensity * 12;
+        targetRoll = prefersReduced ? 0 : windIntensity * 0.025;
+        // Center bot's head straight at viewer gracefully
+        bot.root.rotation.y += (0 - bot.root.rotation.y) * 0.12;
+        bot.head.rotation.y += (0 - bot.head.rotation.y) * 0.12;
+        bot.head.rotation.x += (0 - bot.head.rotation.x) * 0.12;
       } else {
         const splineU = clamp(p / 0.86, 0, 1);
         camCurve.getPointAt(splineU, targetPos);
@@ -1203,16 +1216,16 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         }
       }
 
-      // Animate rushing wind/speed streaks during the eye-dive!
-      streakMat.opacity = prefersReduced ? 0 : windIntensity * 0.82;
+      // Animate gentle rushing wind/speed streaks during the eye-dive
+      streakMat.opacity = prefersReduced ? 0 : windIntensity * 0.36;
       if (streakMat.opacity > 0.01) {
         const arr = streakGeo.attributes.position.array as Float32Array;
         const dt = 0.016;
         for (let i = 0; i < streakCount; i++) {
           const m = streakMeta[i];
-          m.z += m.speed * dt * (1.2 + diveT * 2.4);
+          m.z += m.speed * dt * (0.7 + diveT * 1.1);
           if (m.z > 15.5) m.z = -1.5;
-          const tail = m.len * (1 + windIntensity * 1.8);
+          const tail = m.len * (0.8 + windIntensity * 0.9);
           arr[i * 6 + 2] = m.z;
           arr[i * 6 + 5] = m.z - tail;
         }
@@ -1221,10 +1234,10 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
       // Luminous flash bloom right as camera passes through the bot's eyes
       const flareMat = eyeFlare.material as THREE.MeshBasicMaterial;
-      flareMat.opacity = authModeRef.current ? 0 : clamp((diveT - 0.72) / 0.28, 0, 1) * 0.92;
-      eyeFlare.scale.setScalar(1 + diveT * 3.8);
+      flareMat.opacity = authModeRef.current ? 0 : clamp((diveT - 0.74) / 0.26, 0, 1) * 0.88;
+      eyeFlare.scale.setScalar(1 + diveT * 3.2);
 
-      const ease = prefersReduced ? 1 : p > 0.86 && !authModeRef.current ? 0.14 : 0.055;
+      const ease = prefersReduced ? 1 : 0.048;
       curPos.lerp(targetPos, ease);
       curLook.lerp(targetLook, ease);
       curFov += (targetFov - curFov) * ease;
