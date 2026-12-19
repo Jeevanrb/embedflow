@@ -1,6 +1,7 @@
 node_modules/
 build/
 dist/
+api/index.js
 coverage/
 data/
 *.db

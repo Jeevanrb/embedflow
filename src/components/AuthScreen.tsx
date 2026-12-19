@@ -203,7 +203,7 @@ export function AuthScreen({
         const redirectBase =
           typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
             ? window.location.origin
-            : 'https://embedflow-studio.netlify.app';
+            : 'https://embedflow-nine.vercel.app';
         const { data, error: sbError } = await supabase.auth.signUp({
           email: trimmedEmail,
           password,
@@ -355,7 +355,7 @@ export function AuthScreen({
       const redirectBase =
         typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
           ? window.location.origin
-          : 'https://embedflow-studio.netlify.app';
+          : 'https://embedflow-nine.vercel.app';
       const { error: sbError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: redirectBase,
       });

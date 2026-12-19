@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express } from 'express';
-import { createSecureBotApp } from '../server/app';
-import { createDatabaseClient } from '../server/db';
-import { seedDemoWorkspaceIfEmpty } from '../server/db/seed';
+import { createSecureBotApp } from './app';
+import { createDatabaseClient } from './db';
+import { seedDemoWorkspaceIfEmpty } from './db/seed';
 
 let appPromise: Promise<Express> | null = null;
 
@@ -10,7 +10,7 @@ function getApp(): Promise<Express> {
   if (!appPromise) {
     appPromise = (async () => {
       // On Vercel serverless, use DATABASE_URL (PostgreSQL / Supabase Postgres) for persistence.
-      // Fallback to /tmp SQLite only if DATABASE_URL is not configured yet.
+      // Fallback to /tmp SQLite if DATABASE_URL is not configured yet.
       const db = await createDatabaseClient({
         sqlitePath: process.env.DATABASE_URL ? undefined : '/tmp/embedflow.db',
       });
