@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 interface EmbedFlow3DSceneProps {
   /** 0..1 continuous scroll progress through the showcase (0=hero, 0.2=f1, 0.4=f2, 0.6=f3, 0.8=f4, 1.0=login popup) */
@@ -737,9 +738,57 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     scene.add(pedestal);
 
     // CENTRAL 3D BOT (replaces the old ring!)
+    // Procedural tracked binocular robot displays immediately and serves as fallback.
+    // Drop your exact sculpted model at public/models/central-bot.glb to swap it in automatically!
     const bot = createCentralBot();
     bot.root.position.set(0, 0.86, 0);
     scene.add(bot.root);
+
+    let customBotRoot: THREE.Object3D | null = null;
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      '/models/central-bot.glb',
+      (gltf) => {
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const scale = 2.65 / maxDim;
+        model.scale.setScalar(scale);
+
+        // Recompute scaled bounds to sit flush on top of pedestal (y = 0.74)
+        const scaledBox = new THREE.Box3().setFromObject(model);
+        const scaledCenter = new THREE.Vector3();
+        scaledBox.getCenter(scaledCenter);
+        model.position.x -= scaledCenter.x;
+        model.position.z -= scaledCenter.z;
+        model.position.y -= scaledBox.min.y;
+
+        model.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          }
+        });
+
+        const wrapper = new THREE.Group();
+        wrapper.position.set(0, 0.74, 0);
+        wrapper.add(model);
+        scene.add(wrapper);
+
+        customBotRoot = wrapper;
+        bot.root.visible = false;
+      },
+      undefined,
+      () => {
+        // No custom .glb placed yet — keep the procedural tracked robot seamlessly
+      },
+    );
 
     // 4 FEATURE OBJECTS arranged around the central bot (revealed strictly one by one on scroll!)
     const featurePositions: Array<[number, number, number]> = [
@@ -896,6 +945,9 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       // Central Bot gentle breathing + turning & POINTING arm toward the currently revealing feature!
       if (!prefersReduced) {
         bot.root.position.y = 0.86 + Math.sin(t * 1.8) * 0.04;
+        if (customBotRoot) {
+          customBotRoot.position.y = 0.74 + Math.sin(t * 1.8) * 0.04;
+        }
       }
 
       let targetBotYaw = 0;
@@ -944,6 +996,10 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       }
 
       bot.root.rotation.y += (targetBotYaw - bot.root.rotation.y) * 0.08;
+      if (customBotRoot) {
+        customBotRoot.rotation.y += (targetBotYaw - customBotRoot.rotation.y) * 0.08;
+        customBotRoot.rotation.x += (-targetEyeY * 0.9 - customBotRoot.rotation.x) * 0.08;
+      }
       bot.head.rotation.y += (targetEyeX * 2.2 - bot.head.rotation.y) * 0.08;
       bot.head.rotation.x += (-targetEyeY * 1.4 - bot.head.rotation.x) * 0.08;
       for (const pupil of bot.eyePupils) {
