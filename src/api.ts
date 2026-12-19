@@ -85,6 +85,11 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  deleteAdminClient(websiteId: string) {
+    return apiFetch<{ deleted: boolean; websiteId: string }>(`/api/admin/websites/${websiteId}`, {
+      method: 'DELETE',
+    });
+  },
   login(payload: { email: string; password: string }) {
     return apiFetch<{ token: string; owner: OwnerProfile; managedGeminiAvailable: boolean }>('/api/auth/login', {
       method: 'POST',

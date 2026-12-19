@@ -23,6 +23,19 @@ function normalizeAvatarId(input: unknown): string {
   return VALID_AVATARS.has(raw) ? raw : 'astra-orb';
 }
 
+function normalizeCustomAvatarUrl(input: unknown): string | null {
+  if (input === null || input === '') return null;
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim();
+  if (trimmed.length > 450_000) {
+    throw new Error('Uploaded logo image is too large. Please choose a smaller image (under ~300 KB).');
+  }
+  if (/^data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
 function isValidHexColor(color: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(color.trim());
 }
@@ -56,6 +69,8 @@ export function createConfigRouter(db: DatabaseClient): Router {
         welcomeMessage: config.welcome_message,
         brandColor: config.brand_color,
         avatarId: normalizeAvatarId(config.avatar_id),
+        customAvatarUrl: config.custom_avatar_url ?? null,
+        fallbackReply: config.fallback_reply ?? null,
         aiProvider: 'knowledge_only' as AIProvider,
         model: 'local-extractive-rag',
         hasApiKey: false,
@@ -87,6 +102,15 @@ export function createConfigRouter(db: DatabaseClient): Router {
       const welcomeMessage = String(req.body?.welcomeMessage ?? existing.welcome_message).trim();
       const brandColorRaw = String(req.body?.brandColor ?? existing.brand_color).trim();
       const avatarId = normalizeAvatarId(req.body?.avatarId ?? existing.avatar_id);
+      const customAvatarUrl =
+        req.body?.customAvatarUrl !== undefined
+          ? normalizeCustomAvatarUrl(req.body.customAvatarUrl)
+          : (existing.custom_avatar_url ?? null);
+      const fallbackReplyRaw =
+        req.body?.fallbackReply !== undefined
+          ? String(req.body.fallbackReply ?? '').trim()
+          : (existing.fallback_reply ?? '');
+      const fallbackReply = fallbackReplyRaw ? fallbackReplyRaw.slice(0, 500) : null;
       const requestedProvider = req.body?.aiProvider !== undefined ? String(req.body.aiProvider) : 'knowledge_only';
       const aiProvider: AIProvider = VALID_PROVIDERS.has(requestedProvider as AIProvider)
         ? (requestedProvider as AIProvider)
@@ -129,6 +153,8 @@ export function createConfigRouter(db: DatabaseClient): Router {
           welcome_message = ?,
           brand_color = ?,
           avatar_id = ?,
+          custom_avatar_url = ?,
+          fallback_reply = ?,
           ai_provider = ?,
           model = ?,
           encrypted_api_key = NULL,
@@ -145,6 +171,8 @@ export function createConfigRouter(db: DatabaseClient): Router {
           welcomeMessage,
           brandColorRaw,
           avatarId,
+          customAvatarUrl,
+          fallbackReply,
           aiProvider,
           model,
           temperature,
@@ -179,6 +207,8 @@ export function createConfigRouter(db: DatabaseClient): Router {
           welcomeMessage,
           brandColor: brandColorRaw,
           avatarId,
+          customAvatarUrl,
+          fallbackReply,
           aiProvider,
           model,
           hasApiKey: false,

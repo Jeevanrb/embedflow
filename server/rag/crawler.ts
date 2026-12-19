@@ -123,9 +123,50 @@ export async function validatePublicCrawlUrl(
   return parsed;
 }
 
-export function extractReadableContentFromHtml(html: string, fallbackUrl: string): { title: string; content: string } {
+export function extractReadableContentFromHtml(html: string, fallbackUrl: string): {
+  title: string;
+  content: string;
+  scriptSrcs: string[];
+} {
   const $ = cheerio.load(html);
-  $('script, style, noscript, iframe, svg, nav, footer, header, form, button').remove();
+
+  const scriptSrcs: string[] = [];
+  $('script[src]').each((_, el) => {
+    const src = $(el).attr('src')?.trim();
+    if (src && scriptSrcs.length < 4) scriptSrcs.push(src);
+  });
+
+  // Collect structured JSON-LD & meta descriptions before removing script/meta tags
+  const metaBlocks: string[] = [];
+  const metaDesc =
+    $('meta[name="description"]').attr('content')?.trim() ||
+    $('meta[property="og:description"]').attr('content')?.trim() ||
+    '';
+  if (metaDesc.length >= 15) metaBlocks.push(metaDesc);
+
+  const ogTitle = $('meta[property="og:title"]').attr('content')?.trim() || '';
+  if (ogTitle.length >= 6) metaBlocks.push(ogTitle);
+
+  $('script[type="application/ld+json"]').each((_, el) => {
+    const raw = $(el).html()?.trim();
+    if (raw && raw.length < 8000) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const strings: string[] = [];
+        const walk = (node: unknown) => {
+          if (typeof node === 'string' && node.trim().length >= 12) strings.push(node.trim());
+          else if (Array.isArray(node)) node.forEach(walk);
+          else if (node && typeof node === 'object') Object.values(node).forEach(walk);
+        };
+        walk(parsed);
+        if (strings.length > 0) metaBlocks.push(strings.slice(0, 30).join('. '));
+      } catch {
+        // ignore invalid json-ld
+      }
+    }
+  });
+
+  $('script, style, iframe, svg').remove();
 
   const title =
     $('title').first().text().trim() ||
@@ -135,23 +176,61 @@ export function extractReadableContentFromHtml(html: string, fallbackUrl: string
   const mainContainer = $('main, article, [role="main"]').first();
   const root = mainContainer.length > 0 ? mainContainer : $('body');
 
-  const blocks: string[] = [];
-  root.find('h1, h2, h3, h4, p, li, td, th').each((_, el) => {
+  const blocks: string[] = [...metaBlocks];
+  root.find('h1, h2, h3, h4, p, li, td, th, noscript').each((_, el) => {
     const text = $(el).text().replace(/\s+/g, ' ').trim();
-    if (text.length >= 20) {
+    if (text.length >= 16) {
       blocks.push(text);
     }
   });
 
+  const bodyText = root.text().replace(/\s+/g, ' ').trim();
   const combined =
     blocks.length > 0
       ? Array.from(new Set(blocks)).join('\n\n')
-      : root.text().replace(/\s+/g, ' ').trim();
+      : bodyText;
 
   return {
     title: title.slice(0, 140),
     content: combined.slice(0, 60_000),
+    scriptSrcs,
   };
+}
+
+/** Extract meaningful human-readable product/service copy from client-rendered JS SPA bundles */
+function extractReadableTextFromJsBundle(jsSource: string): string {
+  const strings: string[] = [];
+  const seen = new Set<string>();
+  const regex = /(["'`])((?:\\.|(?!\1)[^\\]){18,320})\1/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(jsSource)) !== null && strings.length < 180) {
+    const raw = match[2]
+      .replace(/\\n/g, ' ')
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Must look like natural human text (multiple words, letters, not code/CSS/URLs/SVG paths)
+    if (
+      raw.length < 18 ||
+      raw.length > 300 ||
+      !/[a-zA-Z]{3,}/.test(raw) ||
+      !/\s/.test(raw) ||
+      /^(https?:|\/assets\/|M\d+[\s,]|rgb\(|rgba\(|linear-gradient|translate|rotate|scale|cubic-bezier|flex |grid |bg-|text-|border-|rounded-)/i.test(raw) ||
+      /[{};=<>]|=>|function\(|import\s|export\s|className|xmlns/.test(raw)
+    ) {
+      continue;
+    }
+
+    if (!seen.has(raw)) {
+      seen.add(raw);
+      strings.push(raw);
+    }
+  }
+
+  return strings.join('\n');
 }
 
 export async function crawlWebsiteSafely(rawUrl: string): Promise<CrawlResult> {
@@ -234,15 +313,47 @@ export async function crawlWebsiteSafely(rawUrl: string): Promise<CrawlResult> {
         };
       }
 
-      const { title, content } = extractReadableContentFromHtml(rawBody, currentUrl.toString());
-      if (content.length < 30) {
+      const { title, content, scriptSrcs } = extractReadableContentFromHtml(rawBody, currentUrl.toString());
+      let finalContent = content;
+
+      // If HTML had minimal text (typical React/Vite/Netlify client-rendered SPA),
+      // inspect up to 2 same-origin JS bundles to extract real product/page text automatically!
+      if (finalContent.length < 180 && scriptSrcs.length > 0) {
+        const spaParts: string[] = finalContent ? [finalContent] : [];
+        for (const relSrc of scriptSrcs.slice(0, 2)) {
+          try {
+            const bundleUrl = new URL(relSrc, currentUrl);
+            if (bundleUrl.origin !== currentUrl.origin) continue;
+            const bundleRes = await fetch(bundleUrl.toString(), {
+              method: 'GET',
+              signal: controller.signal,
+              headers: { 'User-Agent': 'EmbedFlowCrawler/2.0' },
+            });
+            if (!bundleRes.ok) continue;
+            const jsText = await bundleRes.text();
+            if (jsText.length <= MAX_RESPONSE_BYTES) {
+              const extracted = extractReadableTextFromJsBundle(jsText);
+              if (extracted.length >= 40) {
+                spaParts.push(extracted);
+              }
+            }
+          } catch {
+            // ignore individual bundle errors
+          }
+        }
+        if (spaParts.length > 0) {
+          finalContent = spaParts.join('\n\n').slice(0, 60_000);
+        }
+      }
+
+      if (finalContent.length < 24) {
         throw new Error('Could not extract sufficient readable text from this page.');
       }
 
       return {
         url: currentUrl.toString(),
         title,
-        content,
+        content: finalContent,
       };
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {

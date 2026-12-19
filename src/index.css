@@ -30,6 +30,12 @@
   code, pre, .font-mono {
     font-family: var(--font-mono);
   }
+
+  /* Prevent Edge/Chrome from rendering a duplicate native eye icon inside password inputs */
+  input[type='password']::-ms-reveal,
+  input[type='password']::-ms-clear {
+    display: none;
+  }
 }
 
 .tabular-nums {

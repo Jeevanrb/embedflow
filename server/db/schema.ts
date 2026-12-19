@@ -28,6 +28,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     welcome_message TEXT NOT NULL,
     brand_color TEXT NOT NULL,
     avatar_id TEXT NOT NULL DEFAULT 'astra-orb',
+    custom_avatar_url TEXT,
+    fallback_reply TEXT,
     ai_provider TEXT NOT NULL,
     model TEXT NOT NULL,
     encrypted_api_key TEXT,

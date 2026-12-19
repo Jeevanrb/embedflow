@@ -807,38 +807,10 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     (grid.material as THREE.Material).opacity = 0.28;
     scene.add(grid);
 
-    // Central Rounded Pedestal
-    const pedShape = new THREE.Shape();
-    const pw = 2.6, pd = 1.9, pr = 0.4;
-    pedShape.moveTo(-pw / 2 + pr, -pd / 2);
-    pedShape.lineTo(pw / 2 - pr, -pd / 2);
-    pedShape.quadraticCurveTo(pw / 2, -pd / 2, pw / 2, -pd / 2 + pr);
-    pedShape.lineTo(pw / 2, pd / 2 - pr);
-    pedShape.quadraticCurveTo(pw / 2, pd / 2, pw / 2 - pr, pd / 2);
-    pedShape.lineTo(-pw / 2 + pr, pd / 2);
-    pedShape.quadraticCurveTo(-pw / 2, pd / 2, -pw / 2, pd / 2 - pr);
-    pedShape.lineTo(-pw / 2, -pd / 2 + pr);
-    pedShape.quadraticCurveTo(-pw / 2, -pd / 2, -pw / 2 + pr, -pd / 2);
-    const pedGeo = new THREE.ExtrudeGeometry(pedShape, {
-      depth: 0.46,
-      bevelEnabled: true,
-      bevelThickness: 0.14,
-      bevelSize: 0.12,
-      bevelSegments: 4,
-    });
-    pedGeo.rotateX(Math.PI / 2);
-    const pedestal = new THREE.Mesh(
-      pedGeo,
-      new THREE.MeshPhysicalMaterial({ color: '#e6ecfc', roughness: 0.28, metalness: 0.06, clearcoat: 0.65 }),
-    );
-    pedestal.position.set(0, 0.6, 0);
-    scene.add(pedestal);
-
-    // CENTRAL 3D BOT (replaces the old ring!)
-    // Procedural tracked binocular robot displays immediately and serves as fallback.
-    // Drop your exact sculpted model at public/models/central-bot.glb to swap it in automatically!
+    // CENTRAL 3D BOT standing DIRECTLY on the ground (no cubical pedestal!)
+    // Drop your exact sculpted model at public/models/central-bot.glb to swap it in automatically.
     const bot = createCentralBot();
-    bot.root.position.set(0, 0.86, 0);
+    bot.root.position.set(0, 0.02, 0);
     scene.add(bot.root);
 
     let customBotRoot: THREE.Object3D | null = null;
@@ -857,7 +829,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         const scale = 2.65 / maxDim;
         model.scale.setScalar(scale);
 
-        // Recompute scaled bounds to sit flush on top of pedestal (y = 0.74)
+        // Recompute scaled bounds to sit flush directly on the floor (y = 0.02)
         const scaledBox = new THREE.Box3().setFromObject(model);
         const scaledCenter = new THREE.Vector3();
         scaledBox.getCenter(scaledCenter);
@@ -874,7 +846,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         });
 
         const wrapper = new THREE.Group();
-        wrapper.position.set(0, 0.74, 0);
+        wrapper.position.set(0, 0.02, 0);
         wrapper.add(model);
         scene.add(wrapper);
 
@@ -921,12 +893,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     const totalIndicesList: number[] = [];
 
     featurePositions.forEach(([fx, fy, fz]) => {
-      const start = new THREE.Vector3(0, 0.32, 0.15);
-      const mid1 = new THREE.Vector3(fx * 0.42, 0.08, fz * 0.32);
-      const mid2 = new THREE.Vector3(fx * 0.85, 0.08, fz * 0.85);
-      const end = new THREE.Vector3(fx, fy - 1.15, fz);
+      // Keep every control point cleanly ABOVE the floor (y >= 0.14) so lines never clip underground!
+      const start = new THREE.Vector3(fx * 0.12, 0.16, fz * 0.12 + 0.1);
+      const mid1 = new THREE.Vector3(fx * 0.44, 0.14, fz * 0.36);
+      const mid2 = new THREE.Vector3(fx * 0.86, 0.24, fz * 0.84);
+      const end = new THREE.Vector3(fx, fy - 1.12, fz);
       const curve = new THREE.CatmullRomCurve3([start, mid1, mid2, end]);
-      const geo = new THREE.TubeGeometry(curve, 64, 0.055, 8, false);
+      const geo = new THREE.TubeGeometry(curve, 64, 0.065, 10, false);
       const mesh = new THREE.Mesh(geo, lineMat);
       const count = geo.index ? geo.index.count : geo.attributes.position.count;
       totalIndicesList.push(count);
@@ -1098,9 +1071,9 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
       // Central Bot gentle breathing + turning & POINTING arm toward the currently revealing feature!
       if (!prefersReduced) {
-        bot.root.position.y = 0.86 + Math.sin(t * 1.8) * 0.04;
+        bot.root.position.y = 0.02 + Math.sin(t * 1.8) * 0.025;
         if (customBotRoot) {
-          customBotRoot.position.y = 0.74 + Math.sin(t * 1.8) * 0.04;
+          customBotRoot.position.y = 0.02 + Math.sin(t * 1.8) * 0.025;
         }
       }
 
@@ -1184,14 +1157,14 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetFov = 42;
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.012;
       } else if (p > 0.85) {
-        // Ultra-smooth cinematic optical glide straight into the bot's glowing blue eyes
+        // Ultra-smooth cinematic optical glide straight into the bot's glowing blue eyes (y = 2.32 when bot stands on ground)
         const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10); // smootherstep quintic curve!
         targetPos.set(
           lerp(0, 0.0, accel),
-          lerp(4.35, 3.16, accel),
+          lerp(4.35, 2.32, accel),
           lerp(13.0, 1.55, accel),
         );
-        targetLook.set(0, lerp(1.85, 3.16, accel), 0.12);
+        targetLook.set(0, lerp(1.55, 2.32, accel), 0.12);
         // Gentle optical lens zoom
         targetFov = 42 + windIntensity * 11;
         targetRoll = prefersReduced ? 0 : windIntensity * 0.018;
@@ -1267,7 +1240,6 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       window.removeEventListener('resize', onResize);
       renderer.dispose();
       hillGeo.dispose();
-      pedGeo.dispose();
       streakGeo.dispose();
       streakMat.dispose();
       for (const tex of bot.textures) {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, FileText, Globe, Upload } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileText, Globe, Upload } from 'lucide-react';
 import { api } from '../api';
 import { RibbonWaveCanvas } from './RibbonWaveCanvas';
 import { ScrollReveal } from './ScrollReveal';
@@ -9,11 +9,12 @@ import type { WebsiteItem } from '../types';
 interface KnowledgeTabProps {
   website: WebsiteItem;
   onChanged: () => void;
+  onGoToConfig?: () => void;
 }
 
 type IngestMode = 'manual' | 'file' | 'crawl';
 
-export function KnowledgeTab({ website, onChanged }: KnowledgeTabProps) {
+export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabProps) {
   const [mode, setMode] = useState<IngestMode>('manual');
 
   const [title, setTitle] = useState('');
@@ -296,6 +297,25 @@ export function KnowledgeTab({ website, onChanged }: KnowledgeTabProps) {
             </form>
           )}
         </section>
+
+        {success && onGoToConfig && (
+          <div className="rounded-2xl bg-gradient-to-r from-indigo-50 via-white to-amber-50/70 border border-indigo-200/80 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Knowledge Base Updated</h3>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Next step: customize your chatbot identity, fallback reply, and 3D avatar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onGoToConfig}
+              className="prism-btn h-10 px-5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              Configure Chatbot
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
         </div>
       </ScrollReveal>
       <div className="h-32 w-full mt-4 -mx-4 lg:-mx-8">

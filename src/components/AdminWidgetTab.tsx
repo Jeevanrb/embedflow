@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy, Mail, RefreshCw, Send } from 'lucide-react';
 import { buildProductionEmbedSnippet, sendEmbedCodeEmail } from '../lib/embedService';
+import { ColoredSnippet } from './ColoredSnippet';
 import { RibbonWaveCanvas } from './RibbonWaveCanvas';
 import { ScrollReveal } from './ScrollReveal';
 import { TabStageHeader } from './TabStageHeader';
@@ -107,7 +108,7 @@ export function AdminWidgetTab({ clients, selectedWebsiteId, onSelectWebsite }: 
         websiteName: selectedClient.website.name,
       });
       setEmailResult(
-        `Accepted by Resend for ${res.recipientEmail}${res.providerId ? ` (ID: ${res.providerId})` : ''}.`,
+        `The embed code has been sent to ${res.recipientEmail} successfully.`,
       );
     } catch (err) {
       setEmailError(err instanceof Error ? err.message : 'Failed to send embed code email.');
@@ -173,9 +174,7 @@ export function AdminWidgetTab({ clients, selectedWebsiteId, onSelectWebsite }: 
                 </button>
               </div>
 
-              <pre className="mt-4 p-4 rounded-xl bg-slate-950 text-emerald-300 text-xs font-mono overflow-x-auto border border-slate-800">
-                <code>{snippet}</code>
-              </pre>
+              <ColoredSnippet snippet={snippet} className="mt-4" />
               {isLocalhost && (
                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />

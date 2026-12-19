@@ -146,7 +146,7 @@ export function TopNav({
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
 
-          {mode === 'client' && onNewWebsite && (
+          {mode === 'client' && onNewWebsite && websites.length === 0 && (
             <button
               type="button"
               onClick={onNewWebsite}

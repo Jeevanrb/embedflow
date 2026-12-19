@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { RibbonWaveCanvas } from './RibbonWaveCanvas';
 import { ScrollReveal } from './ScrollReveal';
@@ -11,6 +11,7 @@ interface WebsitesTabProps {
   activeWebsiteId: string | null;
   onSelectWebsite: (id: string) => void;
   onWebsitesChanged: (selectId?: string) => Promise<void>;
+  onGoToKnowledge?: () => void;
 }
 
 export function WebsitesTab({
@@ -18,6 +19,7 @@ export function WebsitesTab({
   activeWebsiteId,
   onSelectWebsite,
   onWebsitesChanged,
+  onGoToKnowledge,
 }: WebsitesTabProps) {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -65,6 +67,7 @@ export function WebsitesTab({
       setName('');
       setUrl('');
       setPermissionGranted(false);
+      setActionMsg(`"${res.website.name}" registered successfully! Next, train your chatbot's Knowledge Base.`);
       await onWebsitesChanged(res.website.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to register website.');
@@ -135,50 +138,58 @@ export function WebsitesTab({
       />
       <div className="max-w-[1200px] mx-auto space-y-6 pb-8 -mt-44 relative z-30">
       {revealedKey && (
-        <section role="status" className="rounded-2xl bg-slate-950 text-white border border-slate-800 p-6 shadow-sm">
+        <section
+          role="status"
+          className="rounded-2xl bg-white/95 backdrop-blur-xl text-slate-900 border border-indigo-200 p-6 shadow-md"
+        >
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-base font-semibold text-white">
-                Credentials generated for {revealedKey.websiteName}
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Copy your secret Owner API Key now. It will not be shown again.
-              </p>
+            <div className="flex items-start gap-3">
+              <span className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 inline-flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Website Registered Successfully · {revealedKey.websiteName}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Copy your secret Owner API Key now. It will not be shown again.
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setRevealedKey(null)}
-              className="text-xs text-slate-300 hover:text-white underline"
+              className="text-xs font-medium text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
             >
               Dismiss
             </button>
           </div>
 
           <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-              <div className="text-xs text-slate-400">Public Widget ID</div>
+            <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3.5">
+              <div className="text-xs font-medium text-slate-600">Public Widget ID</div>
               <div className="mt-1.5 flex items-center justify-between gap-2">
-                <code className="text-xs text-indigo-300 break-all">{revealedKey.widgetId}</code>
+                <code className="text-xs font-semibold text-indigo-700 break-all">{revealedKey.widgetId}</code>
                 <button
                   type="button"
                   onClick={() => handleCopy(revealedKey.widgetId, 'new-widget')}
                   aria-label="Copy public widget ID"
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white shrink-0"
+                  className="p-1.5 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 shrink-0 cursor-pointer"
                 >
                   {copiedId === 'new-widget' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-              <div className="text-xs text-slate-400">Secret Owner API Key</div>
+            <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3.5">
+              <div className="text-xs font-medium text-slate-600">Secret Owner API Key</div>
               <div className="mt-1.5 flex items-center justify-between gap-2">
-                <code className="text-xs text-amber-300 break-all">{revealedKey.key}</code>
+                <code className="text-xs font-semibold text-amber-800 break-all">{revealedKey.key}</code>
                 <button
                   type="button"
                   onClick={() => handleCopy(revealedKey.key, 'new-secret')}
                   aria-label="Copy secret owner API key"
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white shrink-0"
+                  className="p-1.5 rounded-lg bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 shrink-0 cursor-pointer"
                 >
                   {copiedId === 'new-secret' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
@@ -201,74 +212,79 @@ export function WebsitesTab({
 
       <ScrollReveal>
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Register New Website Form */}
-          <section className="xl:col-span-4 rounded-2xl bg-white border border-slate-200 p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Register a New Website</h2>
+          {/* Show Registration form ONLY when the client has 0 websites (1 website per login) */}
+          {websites.length === 0 ? (
+            <section className="xl:col-span-5 rounded-2xl bg-white border border-slate-200 p-6 shadow-sm">
+              <h2 className="text-base font-semibold text-slate-900">Register Your Website</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                One website can be connected per client account.
+              </p>
 
-            <form onSubmit={handleRegister} className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="reg-site-name" className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Website Name
-                </label>
-                <input
-                  id="reg-site-name"
-                  type="text"
-                  required
-                  minLength={2}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter website name"
-                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="reg-site-url" className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Website URL
-                </label>
-                <input
-                  id="reg-site-url"
-                  type="url"
-                  required
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://yourwebsite.com"
-                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-
-              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5">
-                <label htmlFor="reg-site-permission" className="flex items-start gap-2.5 cursor-pointer">
+              <form onSubmit={handleRegister} className="mt-5 space-y-4">
+                <div>
+                  <label htmlFor="reg-site-name" className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Website Name
+                  </label>
                   <input
-                    id="reg-site-permission"
-                    type="checkbox"
-                    checked={permissionGranted}
-                    onChange={(e) => setPermissionGranted(e.target.checked)}
+                    id="reg-site-name"
+                    type="text"
                     required
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                    minLength={2}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Enter website name"
+                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                   />
-                  <span className="text-xs text-slate-700 leading-relaxed">
-                    <strong className="font-semibold text-slate-900 block mb-0.5">
-                      Website Access Permission
-                    </strong>
-                    I authorize EmbedFlow to access and index this website URL.
-                  </span>
-                </label>
-              </div>
+                </div>
 
-              <button
-                type="submit"
-                disabled={submitting || !permissionGranted}
-                className="prism-btn w-full h-11 px-4 rounded-xl text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                {submitting ? 'Registering...' : 'Register Website'}
-              </button>
-            </form>
-          </section>
+                <div>
+                  <label htmlFor="reg-site-url" className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Website URL
+                  </label>
+                  <input
+                    id="reg-site-url"
+                    type="url"
+                    required
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://yourwebsite.com"
+                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
 
-          {/* Registered Websites List */}
-          <section className="xl:col-span-8 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5">
+                  <label htmlFor="reg-site-permission" className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      id="reg-site-permission"
+                      type="checkbox"
+                      checked={permissionGranted}
+                      onChange={(e) => setPermissionGranted(e.target.checked)}
+                      required
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                    />
+                    <span className="text-xs text-slate-700 leading-relaxed">
+                      <strong className="font-semibold text-slate-900 block mb-0.5">
+                        Website Access Permission
+                      </strong>
+                      I authorize EmbedFlow to access and index this website URL.
+                    </span>
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || !permissionGranted}
+                  className="prism-btn w-full h-11 px-4 rounded-xl text-sm font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  {submitting ? 'Registering...' : 'Register Website'}
+                </button>
+              </form>
+            </section>
+          ) : null}
+
+          {/* Registered Website Panel */}
+          <section className={`${websites.length === 0 ? 'xl:col-span-7' : 'xl:col-span-12'} rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden`}>
             <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">Registered Websites</h2>
@@ -421,6 +437,25 @@ export function WebsitesTab({
             )}
           </section>
         </div>
+
+        {websites.length > 0 && onGoToKnowledge && (
+          <div className="mt-6 rounded-2xl bg-gradient-to-r from-indigo-50 via-white to-amber-50/70 border border-indigo-200/80 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Website Registered Successfully</h3>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Next step: feed your website&apos;s knowledge base to train your chatbot.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onGoToKnowledge}
+              className="prism-btn h-10 px-5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              Train Knowledge Base
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </ScrollReveal>
       </div>
       <div className="h-32 w-full mt-4 -mx-4 lg:-mx-8">

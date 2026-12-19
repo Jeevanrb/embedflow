@@ -33,6 +33,8 @@ export async function createDatabaseClient(options?: {
     await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS access_permission_granted INTEGER NOT NULL DEFAULT 1`);
     await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS permission_granted_at TEXT`);
     await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS avatar_id TEXT NOT NULL DEFAULT 'astra-orb'`);
+    await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS custom_avatar_url TEXT`);
+    await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS fallback_reply TEXT`);
     return {
       dialect: 'postgres',
       async query<T>(sql: string, params: SqlParam[] = []): Promise<T[]> {
@@ -86,6 +88,12 @@ export async function createDatabaseClient(options?: {
   const configColNames = new Set(configColumns.map((c) => c.name));
   if (!configColNames.has('avatar_id')) {
     sqlite.exec(`ALTER TABLE chatbot_configs ADD COLUMN avatar_id TEXT NOT NULL DEFAULT 'astra-orb'`);
+  }
+  if (!configColNames.has('custom_avatar_url')) {
+    sqlite.exec(`ALTER TABLE chatbot_configs ADD COLUMN custom_avatar_url TEXT`);
+  }
+  if (!configColNames.has('fallback_reply')) {
+    sqlite.exec(`ALTER TABLE chatbot_configs ADD COLUMN fallback_reply TEXT`);
   }
 
   return {

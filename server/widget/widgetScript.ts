@@ -59,7 +59,7 @@ export function buildWidgetScript(): string {
       '.sb-launcher { display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 18px 0 8px; border: 1px solid rgba(255,255,255,0.22); border-radius: 9999px; background: ' + brandColor + '; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28); transition: transform 180ms ease, box-shadow 180ms ease; }',
       '.sb-launcher:hover { transform: translateY(-2px); box-shadow: 0 18px 36px rgba(15, 23, 42, 0.34); }',
       '.sb-launcher-avatar { width: 38px; height: 38px; border-radius: 9999px; background: rgba(255,255,255,0.18); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 3px; animation: sbAvatarFloat 3.6s ease-in-out infinite; }',
-      '.sb-launcher-avatar svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 6px rgba(15,23,42,0.35)); }',
+      '.sb-launcher-avatar svg, .sb-launcher-avatar img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 9999px; filter: drop-shadow(0 3px 6px rgba(15,23,42,0.35)); }',
       '@keyframes sbAvatarFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }',
       '.sb-launcher:focus-visible { outline: 2px solid #0f172a; outline-offset: 2px; }',
       '.sb-panel { width: 380px; max-width: calc(100vw - 24px); height: 540px; max-height: calc(100vh - 36px); background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.2); display: flex; flex-direction: column; overflow: hidden; transform-origin: bottom right; animation: sbPopIn 180ms cubic-bezier(0.16, 1, 0.3, 1); }',
@@ -69,7 +69,7 @@ export function buildWidgetScript(): string {
       '.sb-header { background: ' + brandColor + '; color: #ffffff; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; }',
       '.sb-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }',
       '.sb-header-avatar { width: 38px; height: 38px; border-radius: 12px; background: rgba(255,255,255,0.16); padding: 4px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.28); }',
-      '.sb-header-avatar svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 6px rgba(15,23,42,0.35)); }',
+      '.sb-header-avatar svg, .sb-header-avatar img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 10px; filter: drop-shadow(0 3px 6px rgba(15,23,42,0.35)); }',
       '.sb-header-meta { min-width: 0; }',
       '.sb-title { font-size: 15px; font-weight: 600; line-height: 1.25; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
       '.sb-subtitle { font-size: 12px; opacity: 0.88; margin: 2px 0 0 0; }',
@@ -344,12 +344,26 @@ export function buildWidgetScript(): string {
           state.botName = data.botName || 'EmbedFlow Assistant';
           state.welcomeMessage = data.welcomeMessage || 'Hello! How can I help you today?';
           state.avatarId = data.avatarId || DEFAULT_AVATAR;
+          state.customAvatarUrl = data.customAvatarUrl || null;
           state.configLoaded = true;
           titleEl.textContent = state.botName;
           launcherLabel.textContent = state.botName;
-          var avatarSvg = getAvatarSvg(state.avatarId);
-          launcherAvatar.innerHTML = avatarSvg;
-          headerAvatar.innerHTML = avatarSvg;
+          if (state.customAvatarUrl && /^data:image\//.test(state.customAvatarUrl)) {
+            launcherAvatar.innerHTML = '';
+            headerAvatar.innerHTML = '';
+            var img1 = document.createElement('img');
+            img1.src = state.customAvatarUrl;
+            img1.alt = state.botName;
+            var img2 = document.createElement('img');
+            img2.src = state.customAvatarUrl;
+            img2.alt = state.botName;
+            launcherAvatar.appendChild(img1);
+            headerAvatar.appendChild(img2);
+          } else {
+            var avatarSvg = getAvatarSvg(state.avatarId);
+            launcherAvatar.innerHTML = avatarSvg;
+            headerAvatar.innerHTML = avatarSvg;
+          }
           if (messagesEl.childNodes.length === 0) {
             appendMessage('assistant', state.welcomeMessage);
           }
@@ -389,25 +403,10 @@ export function buildWidgetScript(): string {
         .then(parseJsonResponse)
         .then(function (data) {
           setLoading(false);
-          var decision = data.security && data.security.decision ? data.security.decision : 'allow';
-          var riskScore = data.security && typeof data.security.riskScore === 'number' ? data.security.riskScore : 0;
-          var meta = '';
-          if (decision === 'block') {
-            meta = 'Blocked by SecureBot Security · Risk ' + riskScore + '/100';
-          } else if (decision === 'flag') {
-            meta = 'Flagged for security review · Risk ' + riskScore + '/100';
-          } else if (Array.isArray(data.sources) && data.sources.length > 0) {
-            meta = 'Sources: ' + data.sources.join(', ');
-          }
           var replyText = typeof data.reply === 'string' && data.reply.trim()
             ? data.reply
             : 'No response received.';
-          appendMessage(
-            'assistant',
-            replyText,
-            meta,
-            decision === 'block' ? 'blocked' : 'bot'
-          );
+          appendMessage('assistant', replyText, '', 'bot');
           // Explicitly keep chat open and focused
           state.isOpen = true;
           syncVisibility();

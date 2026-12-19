@@ -132,8 +132,8 @@ export function ConversationsTab({ website }: ConversationsTabProps) {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[540px]">
-          <section className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <section className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col max-h-[560px]">
             <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/60">
               <h2 className="text-base font-semibold text-slate-900">Visitor Sessions</h2>
               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
@@ -188,7 +188,7 @@ export function ConversationsTab({ website }: ConversationsTabProps) {
             )}
           </section>
 
-          <section className="lg:col-span-8 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <section className="lg:col-span-8 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col min-h-[320px] max-h-[620px]">
             <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
@@ -224,16 +224,16 @@ export function ConversationsTab({ website }: ConversationsTabProps) {
                           ? 'bg-white border-slate-200 ml-0 mr-8'
                           : msg.securityDecision === 'block'
                             ? 'bg-rose-50 border-rose-200 ml-8 mr-0'
-                            : 'bg-slate-900 text-white border-slate-800 ml-8 mr-0'
+                            : 'bg-indigo-50/90 text-slate-900 border-indigo-200/80 ml-8 mr-0'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
-                        <span className={`font-semibold ${isUser || msg.securityDecision === 'block' ? 'text-slate-900' : 'text-slate-200'}`}>
+                        <span className="font-semibold text-slate-900">
                           {isUser ? 'Website Visitor' : 'EmbedFlow Assistant'}
                         </span>
-                        <div className={`flex items-center gap-2 font-mono tabular-nums ${isUser || msg.securityDecision === 'block' ? 'text-slate-500' : 'text-slate-400'}`}>
+                        <div className="flex items-center gap-2 font-mono tabular-nums text-slate-500">
                           {msg.securityDecision && (
-                            <span className={isUser || msg.securityDecision === 'block' ? dec.cls : 'text-slate-200'}>
+                            <span className={dec.cls}>
                               {dec.text}
                             </span>
                           )}

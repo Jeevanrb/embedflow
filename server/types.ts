@@ -34,6 +34,8 @@ export interface ChatbotConfigRecord {
   welcome_message: string;
   brand_color: string;
   avatar_id?: string;
+  custom_avatar_url?: string | null;
+  fallback_reply?: string | null;
   ai_provider: AIProvider;
   model: string;
   encrypted_api_key: string | null;

@@ -1,20 +1,37 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api, setAuthToken } from './api';
 import { clearTabCache, setCachedConfig, setCachedConversations } from './lib/tabCache';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { AdminOverviewTab } from './components/AdminOverviewTab';
-import { AdminWidgetTab } from './components/AdminWidgetTab';
 import { AiBurstTransition } from './components/AiBurstTransition';
 import { AuthScreen } from './components/AuthScreen';
-import { ConfigTab } from './components/ConfigTab';
-import { ConversationsTab } from './components/ConversationsTab';
-import { EmbedFlow3DScene } from './components/EmbedFlow3DScene';
-import { KnowledgeTab } from './components/KnowledgeTab';
 import { LandingShowcase } from './components/LandingShowcase';
-import { OverviewTab } from './components/OverviewTab';
 import { TopNav } from './components/TopNav';
-import { WebsitesTab } from './components/WebsitesTab';
+
+const EmbedFlow3DScene = lazy(() =>
+  import('./components/EmbedFlow3DScene').then((m) => ({ default: m.EmbedFlow3DScene })),
+);
+const AdminOverviewTab = lazy(() =>
+  import('./components/AdminOverviewTab').then((m) => ({ default: m.AdminOverviewTab })),
+);
+const AdminWidgetTab = lazy(() =>
+  import('./components/AdminWidgetTab').then((m) => ({ default: m.AdminWidgetTab })),
+);
+const ConfigTab = lazy(() =>
+  import('./components/ConfigTab').then((m) => ({ default: m.ConfigTab })),
+);
+const ConversationsTab = lazy(() =>
+  import('./components/ConversationsTab').then((m) => ({ default: m.ConversationsTab })),
+);
+const KnowledgeTab = lazy(() =>
+  import('./components/KnowledgeTab').then((m) => ({ default: m.KnowledgeTab })),
+);
+const OverviewTab = lazy(() =>
+  import('./components/OverviewTab').then((m) => ({ default: m.OverviewTab })),
+);
+const WebsitesTab = lazy(() =>
+  import('./components/WebsitesTab').then((m) => ({ default: m.WebsitesTab })),
+);
 import type {
   AdminOverviewResponse,
   AdminProfile,
@@ -209,7 +226,16 @@ export default function App() {
     const isAuthOpen = showAuth || recoveryMode;
     return (
       <div className="relative min-h-screen">
-        <EmbedFlow3DScene scrollProgress={landingProgress} authMode={isAuthOpen} />
+        <Suspense
+          fallback={
+            <div
+              className="fixed inset-0 z-0 pointer-events-none"
+              style={{ background: 'linear-gradient(180deg, #dde4fb 0%, #cfd9f8 65%, #9caee8 100%)' }}
+            />
+          }
+        >
+          <EmbedFlow3DScene scrollProgress={landingProgress} authMode={isAuthOpen} />
+        </Suspense>
         {!isAuthOpen ? (
           <LandingShowcase
             onProgressChange={setLandingProgress}
@@ -268,27 +294,30 @@ export default function App() {
           />
 
           <main className="flex-1 w-full mx-auto relative z-20 px-4 lg:px-8 pt-4 lg:pt-8">
-            <div key={adminTab} className="tab-panel-enter">
-              {adminTab === 'overview' && (
-                <AdminOverviewTab
-                  overview={adminOverview}
-                  loading={loadingAdminOverview}
-                  selectedWebsiteId={adminSelectedWebsiteId}
-                  onSelectWebsite={setAdminSelectedWebsiteId}
-                  onOpenWidgetTab={(websiteId) => {
-                    setAdminSelectedWebsiteId(websiteId);
-                    setAdminTab('widget');
-                  }}
-                />
-              )}
-              {adminTab === 'widget' && (
-                <AdminWidgetTab
-                  clients={adminOverview?.clients ?? []}
-                  selectedWebsiteId={adminSelectedWebsiteId}
-                  onSelectWebsite={setAdminSelectedWebsiteId}
-                />
-              )}
-            </div>
+            <Suspense fallback={<div className="max-w-4xl mx-auto h-64 rounded-2xl bg-white/80 animate-pulse" />}>
+              <div key={adminTab} className="tab-panel-enter">
+                {adminTab === 'overview' && (
+                  <AdminOverviewTab
+                    overview={adminOverview}
+                    loading={loadingAdminOverview}
+                    selectedWebsiteId={adminSelectedWebsiteId}
+                    onSelectWebsite={setAdminSelectedWebsiteId}
+                    onOpenWidgetTab={(websiteId) => {
+                      setAdminSelectedWebsiteId(websiteId);
+                      setAdminTab('widget');
+                    }}
+                    onClientDeleted={() => void loadAdminOverview()}
+                  />
+                )}
+                {adminTab === 'widget' && (
+                  <AdminWidgetTab
+                    clients={adminOverview?.clients ?? []}
+                    selectedWebsiteId={adminSelectedWebsiteId}
+                    onSelectWebsite={setAdminSelectedWebsiteId}
+                  />
+                )}
+              </div>
+            </Suspense>
           </main>
         </div>
       </>
@@ -326,60 +355,66 @@ export default function App() {
         />
 
         <main className="flex-1 w-full mx-auto relative z-20 px-4 lg:px-8 pt-4 lg:pt-8">
-          <div key={activeTab} className="tab-panel-enter">
-            {activeTab === 'websites' ? (
-              <WebsitesTab
-                websites={websites}
-                activeWebsiteId={activeWebsiteId}
-                onSelectWebsite={(id) => setActiveWebsiteId(id)}
-                onWebsitesChanged={loadWebsites}
-              />
-            ) : !activeWebsite ? (
-              <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center max-w-xl mx-auto mt-10">
-                <h2 className="text-lg font-semibold text-slate-900">
-                  {websitesLoaded ? 'Connect your website' : 'Loading websites...'}
-                </h2>
-                <p className="mt-2 text-sm text-slate-600">
-                  Enter your website URL and grant access permission to configure your AI chatbot.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('websites')}
-                  className="prism-btn mt-5 h-10 px-6 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
-                >
-                  <Plus className="w-4 h-4" aria-hidden="true" />
-                  Register Website
-                </button>
-              </section>
-            ) : (
-              <>
-                {activeTab === 'overview' && (
-                  <OverviewTab
-                    website={activeWebsite}
-                    overview={overview}
-                    loading={loadingOverview}
-                    onNavigate={setActiveTab}
-                  />
-                )}
-                {activeTab === 'knowledge' && (
-                  <KnowledgeTab
-                    website={activeWebsite}
-                    onChanged={() => void loadOverview(activeWebsite.id)}
-                  />
-                )}
-                {activeTab === 'config' && (
-                  <ConfigTab
-                    website={activeWebsite}
-                    onSaved={() => {
-                      void loadWebsites();
-                      void loadOverview(activeWebsite.id);
-                    }}
-                  />
-                )}
-                {activeTab === 'conversations' && <ConversationsTab website={activeWebsite} />}
-              </>
-            )}
-          </div>
+          <Suspense fallback={<div className="max-w-4xl mx-auto h-64 rounded-2xl bg-white/80 animate-pulse" />}>
+            <div key={activeTab} className="tab-panel-enter">
+              {activeTab === 'websites' ? (
+                <WebsitesTab
+                  websites={websites}
+                  activeWebsiteId={activeWebsiteId}
+                  onSelectWebsite={(id) => setActiveWebsiteId(id)}
+                  onWebsitesChanged={loadWebsites}
+                  onGoToKnowledge={() => setActiveTab('knowledge')}
+                />
+              ) : !activeWebsite ? (
+                <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center max-w-xl mx-auto mt-10">
+                  <h2 className="text-lg font-semibold text-slate-900">
+                    {websitesLoaded ? 'Connect your website' : 'Loading websites...'}
+                  </h2>
+                  <p className="mt-2 text-sm text-slate-600">
+                    Enter your website URL and grant access permission to configure your AI chatbot.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('websites')}
+                    className="prism-btn mt-5 h-10 px-6 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    Register Website
+                  </button>
+                </section>
+              ) : (
+                <>
+                  {activeTab === 'overview' && (
+                    <OverviewTab
+                      website={activeWebsite}
+                      overview={overview}
+                      loading={loadingOverview}
+                      onNavigate={setActiveTab}
+                    />
+                  )}
+                  {activeTab === 'knowledge' && (
+                    <KnowledgeTab
+                      website={activeWebsite}
+                      onChanged={() => void loadOverview(activeWebsite.id)}
+                      onGoToConfig={() => setActiveTab('config')}
+                    />
+                  )}
+                  {activeTab === 'config' && (
+                    <ConfigTab
+                      website={activeWebsite}
+                      ownerEmail={owner.email}
+                      onSaved={() => {
+                        void loadWebsites();
+                        void loadOverview(activeWebsite.id);
+                      }}
+                      onGoToConversations={() => setActiveTab('conversations')}
+                    />
+                  )}
+                  {activeTab === 'conversations' && <ConversationsTab website={activeWebsite} />}
+                </>
+              )}
+            </div>
+          </Suspense>
         </main>
       </div>
     </>

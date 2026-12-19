@@ -14,10 +14,14 @@ export interface GenerationResult {
 
 const MIN_RELEVANCE_SCORE = 0.23;
 
-const UNAVAILABLE_MESSAGE =
-  "I don't have enough information in this website's knowledge base to answer that accurately. Please try asking about our listed services, policies, or contact our team directly.";
+export const DEFAULT_FALLBACK_MESSAGE =
+  "I'm sorry, I couldn't find an exact answer to that. Feel free to ask about our products, services, or reach out to our support team!";
 
-function generateKnowledgeOnlyReply(question: string, chunks: RetrievedChunk[]): string {
+function getFallbackReply(config: ChatbotConfigRecord): string {
+  return config.fallback_reply?.trim() || DEFAULT_FALLBACK_MESSAGE;
+}
+
+function generateKnowledgeOnlyReply(question: string, chunks: RetrievedChunk[], fallbackReply: string): string {
   const meaningful = tokenize(normalizePrompt(question)).filter((t) => !STOPWORDS.has(t));
   const qTokens = meaningful.length > 0 ? meaningful : tokenize(normalizePrompt(question)).filter((t) => t.length >= 3);
   const qStems = qTokens.map(stemToken);
@@ -80,12 +84,10 @@ function generateKnowledgeOnlyReply(question: string, chunks: RetrievedChunk[]):
   candidates.sort((a, b) => b.rank - a.rank);
   const selected = candidates.slice(0, 3);
   if (selected.length === 0) {
-    return UNAVAILABLE_MESSAGE;
+    return fallbackReply;
   }
 
-  const uniqueSources = Array.from(new Set(selected.map((s) => s.source)));
-  const body = selected.map((s) => s.sentence).join(' ');
-  return `${body}\n\n(Source: ${uniqueSources.join(', ')})`;
+  return selected.map((s) => s.sentence).join(' ');
 }
 
 const GREETING_PATTERN =
@@ -121,11 +123,12 @@ export async function generateGroundedResponse(params: {
     (c) => c.score >= MIN_RELEVANCE_SCORE && (c.lexicalScore >= 0.23 || c.semanticScore >= 0.48),
   );
 
-  // Strict groundedness: never fabricate business info if knowledge base has no relevant matches
+  // Strict groundedness: never fabricate business info if no relevant matches
+  const fallbackReply = getFallbackReply(config);
   if (relevantChunks.length === 0) {
     const conversationalReply = getConversationalReply(question, config);
     return {
-      reply: conversationalReply ?? UNAVAILABLE_MESSAGE,
+      reply: conversationalReply ?? fallbackReply,
       providerUsed: 'knowledge_only',
       modelUsed: 'local-extractive-rag',
       outputRedacted: false,
@@ -135,7 +138,7 @@ export async function generateGroundedResponse(params: {
   }
 
   // Deterministic, 100% local Knowledge-Only Extractive RAG (zero external LLM API calls or keys)
-  const rawReply = generateKnowledgeOnlyReply(question, relevantChunks);
+  const rawReply = generateKnowledgeOnlyReply(question, relevantChunks, fallbackReply);
 
   // Output Security Inspection Layer (defense-in-depth)
   const outputCheck = inspectAndSanitizeOutput(rawReply, config.system_instructions);

@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { generateGroundedResponse } from '../ai/providers';
+import { DEFAULT_FALLBACK_MESSAGE, generateGroundedResponse } from '../ai/providers';
 import { generateId } from '../crypto';
 import type { DatabaseClient } from '../db';
 import { createRateLimiter } from '../middleware/rateLimit';
@@ -188,6 +188,7 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       welcomeMessage: config?.welcome_message ?? 'Hello! How can I help you today?',
       brandColor: config?.brand_color ?? '#2563EB',
       avatarId: config?.avatar_id ?? 'astra-orb',
+      customAvatarUrl: config?.custom_avatar_url ?? null,
     });
   });
 
@@ -274,7 +275,7 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       let outputRedacted = false;
 
       if (securityEval.decision === 'block') {
-        replyText = `I cannot fulfill that request because it triggered SecureBot's prompt security protections (${securityEval.matchedRules[0]?.category ?? 'Policy Protection'}). Please ask a question related to ${website.name}.`;
+        replyText = config.fallback_reply?.trim() || DEFAULT_FALLBACK_MESSAGE;
       } else {
         // 2. Strict Tenant-Isolated Knowledge Retrieval
         const chunks = await retrieveTenantChunks(db, website.id, rawMessage, 4);

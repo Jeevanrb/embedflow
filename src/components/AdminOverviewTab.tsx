@@ -2,14 +2,18 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   Code2,
   Copy,
   Mail,
   Send,
   ShieldAlert,
+  Trash2,
   User,
 } from 'lucide-react';
+import { api } from '../api';
 import { buildProductionEmbedSnippet, sendEmbedCodeEmail } from '../lib/embedService';
+import { ColoredSnippet } from './ColoredSnippet';
 import { PrismCanvas } from './PrismCanvas';
 import { RibbonWaveCanvas } from './RibbonWaveCanvas';
 import { ScrollReveal } from './ScrollReveal';
@@ -21,6 +25,7 @@ interface AdminOverviewTabProps {
   selectedWebsiteId: string | null;
   onSelectWebsite: (websiteId: string) => void;
   onOpenWidgetTab: (websiteId: string) => void;
+  onClientDeleted?: () => void;
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -44,10 +49,13 @@ export function AdminOverviewTab({
   selectedWebsiteId,
   onSelectWebsite,
   onOpenWidgetTab,
+  onClientDeleted,
 }: AdminOverviewTabProps) {
   const [generatedSnippetForId, setGeneratedSnippetForId] = useState<string | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [emailStatus, setEmailStatus] = useState<{
     websiteId: string;
     message: string;
@@ -56,6 +64,7 @@ export function AdminOverviewTab({
 
   useEffect(() => {
     setEmailError(null);
+    setDetailsOpen(false);
   }, [selectedWebsiteId]);
 
   if (loading && !overview) {
@@ -78,10 +87,26 @@ export function AdminOverviewTab({
     totalThreats: 0,
   };
   const clients = overview?.clients ?? [];
-  const recentThreats = overview?.recentThreats ?? [];
 
   const selectedClient: AdminClientRecord | null =
     clients.find((c) => c.website.id === selectedWebsiteId) ?? clients[0] ?? null;
+
+  const handleDeleteClient = async (client: AdminClientRecord) => {
+    if (deletingId) return;
+    if (!window.confirm(`Remove client "${client.owner.name}" (${client.website.name})? This cannot be undone.`)) {
+      return;
+    }
+    setDeletingId(client.website.id);
+    setEmailError(null);
+    try {
+      await api.deleteAdminClient(client.website.id);
+      onClientDeleted?.();
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Failed to remove client.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const buildSnippet = (widgetId: string) => buildProductionEmbedSnippet(widgetId).snippet;
 
@@ -114,7 +139,7 @@ export function AdminOverviewTab({
       setGeneratedSnippetForId(client.website.id);
       setEmailStatus({
         websiteId: client.website.id,
-        message: `Accepted by Resend for ${res.recipientEmail}${res.providerId ? ` (ID: ${res.providerId})` : ''}.`,
+        message: `The embed code has been sent to ${res.recipientEmail} successfully.`,
       });
     } catch (err) {
       setEmailError(err instanceof Error ? err.message : 'Failed to send embed code email.');
@@ -305,9 +330,19 @@ export function AdminOverviewTab({
                         <button
                           type="button"
                           onClick={() => onOpenWidgetTab(selectedClient.website.id)}
-                          className="h-9 px-4 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                          className="h-9 px-4 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                         >
                           Open Widget Studio
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === selectedClient.website.id}
+                          onClick={() => void handleDeleteClient(selectedClient)}
+                          aria-label={`Remove ${selectedClient.owner.name}`}
+                          className="h-9 px-3 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          {deletingId === selectedClient.website.id ? 'Removing...' : 'Remove Client'}
                         </button>
                       </div>
                     </div>
@@ -330,15 +365,15 @@ export function AdminOverviewTab({
                       </div>
                     </div>
 
-                    {/* Generated Embed Code Snippet for THIS Specific Client's Website */}
+                    {/* Generated Embed Code Snippet for THIS Specific Client's Website (Light IDE Theme) */}
                     {generatedSnippetForId === selectedClient.website.id && (
-                      <div className="rounded-xl border border-indigo-200 bg-slate-950 text-slate-100 p-4 space-y-3">
+                      <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 text-slate-900 p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <div className="text-xs font-semibold text-indigo-300">
+                            <div className="text-xs font-semibold text-indigo-800">
                               Embed Code for {selectedClient.website.name} Only
                             </div>
-                            <div className="text-[11px] text-slate-400 font-mono">
+                            <div className="text-[11px] text-slate-500 font-mono">
                               Widget ID: {selectedClient.website.widgetId}
                             </div>
                           </div>
@@ -346,16 +381,16 @@ export function AdminOverviewTab({
                             <button
                               type="button"
                               onClick={() => void handleCopySnippet(buildSnippet(selectedClient.website.widgetId))}
-                              className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                              className="h-8 px-3 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              {copiedSnippet ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                              {copiedSnippet ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                               {copiedSnippet ? 'Copied' : 'Copy Code'}
                             </button>
                             <button
                               type="button"
                               disabled={sendingEmail}
                               onClick={() => void handleSendEmail(selectedClient)}
-                              className="prism-btn h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                              className="prism-btn h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
                             >
                               <Send className="w-3.5 h-3.5" aria-hidden="true" />
                               {sendingEmail ? 'Sending...' : `Send to ${selectedClient.owner.email}`}
@@ -363,103 +398,129 @@ export function AdminOverviewTab({
                           </div>
                         </div>
 
-                        <pre className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto">
-                          <code>{buildSnippet(selectedClient.website.widgetId)}</code>
-                        </pre>
+                        <ColoredSnippet snippet={buildSnippet(selectedClient.website.widgetId)} />
 
                         {emailError && (
-                          <div role="alert" className="rounded-lg bg-red-950/60 border border-red-800 px-3 py-2 text-xs text-red-200">
+                          <div role="alert" className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
                             {emailError}
                           </div>
                         )}
 
                         {emailStatus && emailStatus.websiteId === selectedClient.website.id && (
-                          <div role="status" className="rounded-lg bg-emerald-950/60 border border-emerald-800 px-3 py-2 text-xs text-emerald-200 flex items-center gap-1.5">
-                            <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <div role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 flex items-center gap-1.5">
+                            <Mail className="w-3.5 h-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
                             <span>{emailStatus.message}</span>
                           </div>
                         )}
                       </div>
                     )}
 
-                    {/* Chatbot Config Details */}
-                    <div>
-                      <h3 className="text-sm font-semibold text-slate-900 mb-2.5">Chatbot Configuration</h3>
-                      {selectedClient.config ? (
-                        <dl className="divide-y divide-slate-100 text-xs border border-slate-200 rounded-xl px-4">
-                          <div className="py-2.5 flex justify-between gap-4">
-                            <dt className="text-slate-500">Bot Name</dt>
-                            <dd className="font-medium text-slate-900 text-right">{selectedClient.config.botName}</dd>
+                    {/* Collapsible Dropdown for Chatbot Config & Knowledge Base */}
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <button
+                        type="button"
+                        aria-expanded={detailsOpen}
+                        onClick={() => setDetailsOpen((prev) => !prev)}
+                        className="w-full px-4 py-3 bg-slate-50/80 hover:bg-slate-100/80 flex items-center justify-between text-left transition-colors cursor-pointer"
+                      >
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900">
+                            Chatbot Configuration &amp; Knowledge Base
                           </div>
-                          <div className="py-2.5 flex justify-between gap-4">
-                            <dt className="text-slate-500">Brand Color</dt>
-                            <dd className="font-mono text-slate-900 inline-flex items-center gap-1.5">
-                              <span
-                                className="w-3 h-3 rounded-sm border border-slate-300 inline-block"
-                                style={{ backgroundColor: selectedClient.config.brandColor }}
-                              />
-                              {selectedClient.config.brandColor}
-                            </dd>
+                          <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                            {selectedClient.config?.botName || 'Default Bot'} · {selectedClient.knowledge.totalDocuments} KB files
                           </div>
-                          <div className="py-2.5 flex justify-between gap-4">
-                            <dt className="text-slate-500 shrink-0">Welcome Message</dt>
-                            <dd className="text-slate-800 text-right max-w-md">{selectedClient.config.welcomeMessage}</dd>
-                          </div>
-                          <div className="py-2.5 flex justify-between gap-4">
-                            <dt className="text-slate-500 shrink-0">System Instructions</dt>
-                            <dd className="text-slate-800 text-right max-w-md">{selectedClient.config.systemInstructions}</dd>
-                          </div>
-                          <div className="py-2.5 flex justify-between gap-4">
-                            <dt className="text-slate-500">Security Policy</dt>
-                            <dd className="font-mono text-slate-800 capitalize">
-                              {selectedClient.config.securityStrictness} (Flag {selectedClient.config.flagThreshold} / Block{' '}
-                              {selectedClient.config.blockThreshold})
-                            </dd>
-                          </div>
-                        </dl>
-                      ) : (
-                        <p className="text-xs text-slate-500">No configuration saved yet.</p>
-                      )}
-                    </div>
+                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${detailsOpen ? 'rotate-180' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
 
-                    {/* Knowledge Base Files Summary */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2.5">
-                        <h3 className="text-sm font-semibold text-slate-900">
-                          Knowledge Base Files ({selectedClient.knowledge.totalDocuments})
-                        </h3>
-                        <span className="text-xs text-slate-500 tabular-nums">
-                          {selectedClient.knowledge.fileCount} files · {selectedClient.knowledge.manualCount} manual ·{' '}
-                          {selectedClient.knowledge.crawlCount} crawled
-                        </span>
-                      </div>
-                      {selectedClient.knowledge.documents.length === 0 ? (
-                        <p className="text-xs text-slate-500 border border-slate-200 rounded-xl p-3">
-                          No knowledge base files added yet.
-                        </p>
-                      ) : (
-                        <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-48 overflow-y-auto">
-                          {selectedClient.knowledge.documents.map((doc) => (
-                            <div key={doc.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
-                              <div className="min-w-0">
-                                <div className="font-medium text-slate-900 truncate">{doc.title}</div>
-                                <div className="text-[11px] text-slate-500 truncate">{doc.sourceRef}</div>
-                              </div>
-                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 capitalize shrink-0">
-                                {doc.sourceType}
+                      {detailsOpen && (
+                        <div className="p-4 space-y-5 border-t border-slate-200 bg-white">
+                          {/* Chatbot Config Details */}
+                          <div>
+                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
+                              Chatbot Configuration
+                            </h3>
+                            {selectedClient.config ? (
+                              <dl className="divide-y divide-slate-100 text-xs border border-slate-200 rounded-xl px-4">
+                                <div className="py-2.5 flex justify-between gap-4">
+                                  <dt className="text-slate-500">Bot Name</dt>
+                                  <dd className="font-medium text-slate-900 text-right">{selectedClient.config.botName}</dd>
+                                </div>
+                                <div className="py-2.5 flex justify-between gap-4">
+                                  <dt className="text-slate-500">Brand Color</dt>
+                                  <dd className="font-mono text-slate-900 inline-flex items-center gap-1.5">
+                                    <span
+                                      className="w-3 h-3 rounded-sm border border-slate-300 inline-block"
+                                      style={{ backgroundColor: selectedClient.config.brandColor }}
+                                    />
+                                    {selectedClient.config.brandColor}
+                                  </dd>
+                                </div>
+                                <div className="py-2.5 flex justify-between gap-4">
+                                  <dt className="text-slate-500 shrink-0">Welcome Message</dt>
+                                  <dd className="text-slate-800 text-right max-w-md">{selectedClient.config.welcomeMessage}</dd>
+                                </div>
+                                {selectedClient.config.fallbackReply && (
+                                  <div className="py-2.5 flex justify-between gap-4">
+                                    <dt className="text-slate-500 shrink-0">Fallback Reply</dt>
+                                    <dd className="text-slate-800 text-right max-w-md">{selectedClient.config.fallbackReply}</dd>
+                                  </div>
+                                )}
+                                <div className="py-2.5 flex justify-between gap-4">
+                                  <dt className="text-slate-500 shrink-0">System Instructions</dt>
+                                  <dd className="text-slate-800 text-right max-w-md">{selectedClient.config.systemInstructions}</dd>
+                                </div>
+                              </dl>
+                            ) : (
+                              <p className="text-xs text-slate-500">No configuration saved yet.</p>
+                            )}
+                          </div>
+
+                          {/* Knowledge Base Files Summary */}
+                          <div>
+                            <div className="flex items-center justify-between mb-2.5">
+                              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                Knowledge Base Files ({selectedClient.knowledge.totalDocuments})
+                              </h3>
+                              <span className="text-xs text-slate-500 tabular-nums">
+                                {selectedClient.knowledge.fileCount} files · {selectedClient.knowledge.manualCount} manual ·{' '}
+                                {selectedClient.knowledge.crawlCount} crawled
                               </span>
                             </div>
-                          ))}
+                            {selectedClient.knowledge.documents.length === 0 ? (
+                              <p className="text-xs text-slate-500 border border-slate-200 rounded-xl p-3">
+                                No knowledge base files added yet.
+                              </p>
+                            ) : (
+                              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-48 overflow-y-auto">
+                                {selectedClient.knowledge.documents.map((doc) => (
+                                  <div key={doc.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+                                    <div className="min-w-0">
+                                      <div className="font-medium text-slate-900 truncate">{doc.title}</div>
+                                      <div className="text-[11px] text-slate-500 truncate">{doc.sourceRef}</div>
+                                    </div>
+                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 capitalize shrink-0">
+                                      {doc.sourceType}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
 
-                    {/* Threats & Suspicious Statements for This Client */}
+                    {/* Threats & Suspicious Statements for ONLY This Selected Client */}
                     <div>
                       <div className="flex items-center justify-between mb-2.5">
                         <h3 className="text-sm font-semibold text-slate-900 inline-flex items-center gap-1.5">
                           <ShieldAlert className="w-4 h-4 text-rose-600" aria-hidden="true" />
-                          Threats &amp; Suspicious Statements ({selectedClient.security.flaggedCount + selectedClient.security.blockedCount})
+                          Threats Found for {selectedClient.website.name} ({selectedClient.security.flaggedCount + selectedClient.security.blockedCount})
                         </h3>
                         <span className="text-xs text-slate-500 tabular-nums">
                           {selectedClient.security.blockedCount} blocked · {selectedClient.security.flaggedCount} flagged
@@ -467,7 +528,7 @@ export function AdminOverviewTab({
                       </div>
                       {selectedClient.security.threats.length === 0 ? (
                         <p className="text-xs text-slate-500 border border-slate-200 rounded-xl p-3">
-                          No threats or suspicious statements detected.
+                          No threats or suspicious statements detected for this client.
                         </p>
                       ) : (
                         <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-60 overflow-y-auto">
@@ -494,63 +555,6 @@ export function AdminOverviewTab({
                 )}
               </section>
             </div>
-          </ScrollReveal>
-
-          {/* Platform-Wide Threats & Suspicious Statements Table */}
-          <ScrollReveal delayMs={120}>
-            <section className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/60">
-                <h2 className="text-base font-semibold text-slate-900">All Threats &amp; Suspicious Statements</h2>
-              </div>
-
-              {recentThreats.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-500">
-                  No threats or suspicious statements recorded yet.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                        <th className="py-2.5 px-6">Decision</th>
-                        <th className="py-2.5 px-4">Client / Website</th>
-                        <th className="py-2.5 px-4 text-right">Risk</th>
-                        <th className="py-2.5 px-4">Suspicious Statement</th>
-                        <th className="py-2.5 px-4">Reason</th>
-                        <th className="py-2.5 px-6 text-right">Timestamp</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {recentThreats.map((ev) => (
-                        <tr key={ev.id} className="hover:bg-slate-50/70">
-                          <td
-                            className={`py-3 px-6 text-xs font-semibold capitalize whitespace-nowrap ${
-                              ev.decision === 'block' ? 'text-rose-700' : 'text-amber-700'
-                            }`}
-                          >
-                            {ev.decision}
-                          </td>
-                          <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
-                            <div className="font-medium text-slate-900">{ev.websiteName}</div>
-                            <div className="text-[11px] text-slate-500">{ev.clientEmail}</div>
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono text-xs text-slate-900 tabular-nums whitespace-nowrap">
-                            {ev.riskScore}/100
-                          </td>
-                          <td className="py-3 px-4 text-slate-800 max-w-md truncate">{ev.promptText}</td>
-                          <td className="py-3 px-4 text-xs text-slate-500 max-w-xs truncate">
-                            {ev.reasons[0] ?? ev.mlLabel}
-                          </td>
-                          <td className="py-3 px-6 text-right font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                            {formatDate(ev.createdAt)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
           </ScrollReveal>
         </div>
 

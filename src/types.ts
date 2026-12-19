@@ -62,6 +62,9 @@ export interface AdminClientRecord {
     botName: string;
     welcomeMessage: string;
     brandColor: string;
+    avatarId?: string;
+    customAvatarUrl?: string | null;
+    fallbackReply?: string | null;
     aiProvider: string;
     model: string;
     securityStrictness: SecurityStrictness;
@@ -125,6 +128,8 @@ export interface ChatbotConfig {
   welcomeMessage: string;
   brandColor: string;
   avatarId?: string;
+  customAvatarUrl?: string | null;
+  fallbackReply?: string | null;
   aiProvider: AIProvider;
   model: string;
   hasApiKey: boolean;

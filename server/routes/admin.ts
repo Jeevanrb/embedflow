@@ -173,6 +173,9 @@ export function createAdminRouter(db: DatabaseClient): Router {
                 botName: cfg.bot_name,
                 welcomeMessage: cfg.welcome_message,
                 brandColor: cfg.brand_color,
+                avatarId: cfg.avatar_id ?? 'astra-orb',
+                customAvatarUrl: cfg.custom_avatar_url ?? null,
+                fallbackReply: cfg.fallback_reply ?? null,
                 aiProvider: cfg.ai_provider,
                 model: cfg.model,
                 securityStrictness: cfg.security_strictness,
@@ -349,6 +352,35 @@ export function createAdminRouter(db: DatabaseClient): Router {
       });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to send embed email.' });
+    }
+  });
+
+  // Delete a registered client website (and remove owner if no other websites remain & not demo)
+  router.delete('/websites/:websiteId', requireAdminMiddleware, async (req, res) => {
+    try {
+      const websiteId = String(req.params.websiteId ?? '').trim();
+      const website = await db.get<WebsiteRecord>('SELECT * FROM websites WHERE id = ?', [websiteId]);
+      if (!website) {
+        res.status(404).json({ error: 'Client website not found.' });
+        return;
+      }
+
+      await db.run('DELETE FROM websites WHERE id = ?', [websiteId]);
+
+      const remaining = await db.get<{ count: number }>(
+        'SELECT COUNT(*) as count FROM websites WHERE owner_id = ?',
+        [website.owner_id],
+      );
+      if (Number(remaining?.count ?? 0) === 0) {
+        const owner = await db.get<OwnerRecord>('SELECT * FROM owners WHERE id = ?', [website.owner_id]);
+        if (owner && owner.email.toLowerCase() !== 'demo@securebot.dev') {
+          await db.run('DELETE FROM owners WHERE id = ?', [owner.id]);
+        }
+      }
+
+      res.json({ deleted: true, websiteId });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to remove client.' });
     }
   });
 
