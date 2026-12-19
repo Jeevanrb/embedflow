@@ -2,37 +2,479 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
 interface EmbedFlow3DSceneProps {
-  /** 0..1 continuous scroll progress through the landing showcase */
+  /** 0..1 continuous scroll progress through the showcase (0=hero, 0.2=f1, 0.4=f2, 0.6=f3, 0.8=f4, 1.0=login popup) */
   scrollProgress: number;
-  /** When true, the camera glides into a serene angle behind the frosted login card */
+  /** True when the login/register frosted popup is open */
   authMode?: boolean;
 }
 
-interface CameraWaypoint {
-  pos: [number, number, number];
-  look: [number, number, number];
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
 }
 
-const WAYPOINTS: CameraWaypoint[] = [
-  // Stage 0: Studio Hero — straight-on centered establishing shot of glass ring & pedestal
-  { pos: [0, 2.35, 10.6], look: [0, 1.35, 0] },
-  // Stage 1: Connect Website — glide slightly right/angled toward glass cube 1
-  { pos: [-4.4, 2.9, 8.8], look: [-2.2, 1.15, -1.8] },
-  // Stage 2: Knowledge Base — sweep over glowing cobalt conduits into central cube cluster
-  { pos: [0.6, 3.6, 7.6], look: [0.4, 1.0, -3.2] },
-  // Stage 3: 3D Bot Studio — graceful orbit showing right frosted glass cube array
-  { pos: [5.4, 2.6, 8.4], look: [2.4, 1.2, -1.6] },
-  // Stage 4: One-Line Embed — elevated serene overview
-  { pos: [0, 4.1, 11.4], look: [0, 1.1, -1.5] },
-];
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
 
-const AUTH_WAYPOINT: CameraWaypoint = {
-  pos: [2.6, 2.9, 10.8],
-  look: [-0.8, 1.4, -0.8],
-};
+/** Build the cute chunky metallic-amber/bronze/slate central bot inspired by the user's first image */
+function createCentralBot(): {
+  root: THREE.Group;
+  head: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  chestCore: THREE.Mesh;
+} {
+  const root = new THREE.Group();
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
+  const bronzeMat = new THREE.MeshStandardMaterial({
+    color: '#c99658',
+    roughness: 0.34,
+    metalness: 0.58,
+  });
+  const slateMat = new THREE.MeshStandardMaterial({
+    color: '#5f6f79',
+    roughness: 0.42,
+    metalness: 0.5,
+  });
+  const amberMat = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    emissive: '#b45309',
+    emissiveIntensity: 0.28,
+    roughness: 0.28,
+    metalness: 0.55,
+  });
+  const darkMetal = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    roughness: 0.35,
+    metalness: 0.72,
+  });
+  const eyeGlass = new THREE.MeshPhysicalMaterial({
+    color: '#07141f',
+    emissive: '#0891b2',
+    emissiveIntensity: 0.22,
+    roughness: 0.06,
+    metalness: 0.25,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+  });
+  const eyeGlint = new THREE.MeshBasicMaterial({ color: '#e0f2fe' });
+
+  // Legs & chunky boots
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.38, 0.32, 0);
+
+    // Spring segments
+    for (let s = 0; s < 4; s++) {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 10, 20), darkMetal);
+      coil.rotation.x = Math.PI / 2;
+      coil.position.y = 0.04 + s * 0.085;
+      leg.add(coil);
+    }
+
+    // Boot
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 18), slateMat);
+    boot.scale.set(1.05, 0.72, 1.25);
+    boot.position.set(0, -0.14, 0.05);
+    leg.add(boot);
+
+    // Amber toes
+    for (const toeX of [-0.11, 0.11]) {
+      const toe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.22), amberMat);
+      toe.position.set(toeX, -0.22, 0.24);
+      toe.rotation.x = 0.15;
+      leg.add(toe);
+    }
+
+    root.add(leg);
+  }
+
+  // Torso
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.3, 0.56, 28), bronzeMat);
+  torso.position.set(0, 0.96, 0);
+  root.add(torso);
+
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.12, 24), slateMat);
+  belt.position.set(0, 0.68, 0);
+  root.add(belt);
+
+  // Chest core ring
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 16, 32), amberMat);
+  coreRing.position.set(0, 0.98, 0.39);
+  root.add(coreRing);
+
+  const chestCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 20, 20),
+    new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+  );
+  chestCore.position.set(0, 0.98, 0.39);
+  root.add(chestCore);
+
+  // Articulated Arms (pivoting at shoulders so they can point cleanly!)
+  const makeArm = (side: number) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.58, 1.12, 0);
+
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 16), darkMetal);
+    shoulder.add(joint);
+
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 12, 20), slateMat);
+    forearm.position.set(side * 0.1, -0.34, 0.05);
+    forearm.rotation.z = side * 0.18;
+    shoulder.add(forearm);
+
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.032, 12, 24), amberMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(side * 0.14, -0.5, 0.05);
+    shoulder.add(cuff);
+
+    // Expressive pointing fingers
+    for (let f = -1; f <= 1; f++) {
+      const finger = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.18, 10), f === 0 ? amberMat : darkMetal);
+      finger.position.set(side * 0.16 + f * 0.08, -0.68, 0.08);
+      finger.rotation.z = Math.PI + f * 0.15;
+      shoulder.add(finger);
+    }
+
+    return shoulder;
+  };
+
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+  root.add(leftArm);
+  root.add(rightArm);
+
+  // Big cute domed Head
+  const head = new THREE.Group();
+  head.position.set(0, 1.78, 0);
+  root.add(head);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.76, 40, 32), bronzeMat);
+  cranium.scale.set(1.12, 0.9, 0.96);
+  head.add(cranium);
+
+  // Center vertical metallic stripe
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.92, 0.12), amberMat);
+  stripe.position.set(0, 0.02, 0.66);
+  head.add(stripe);
+
+  // Mouth slit
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.06), darkMetal);
+  mouth.position.set(0, -0.22, 0.72);
+  head.add(mouth);
+
+  // Big glossy round eyes
+  for (const side of [-1, 1]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.048, 16, 32), slateMat);
+    rim.position.set(side * 0.34, 0.0, 0.63);
+    head.add(rim);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 24), eyeGlass);
+    eye.position.set(side * 0.34, 0.0, 0.59);
+    head.add(eye);
+
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), eyeGlint);
+    glint.position.set(side * 0.34 - 0.07, 0.09, 0.78);
+    head.add(glint);
+
+    // Side ear cups & antenna
+    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 24), amberMat);
+    ear.rotation.z = Math.PI / 2;
+    ear.position.set(side * 0.88, -0.02, 0);
+    head.add(ear);
+
+    const earCap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.24, 20), slateMat);
+    earCap.rotation.z = Math.PI / 2;
+    earCap.position.set(side * 0.88, -0.02, 0);
+    head.add(earCap);
+
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 10), darkMetal);
+    stalk.position.set(side * 0.88, 0.32, 0);
+    head.add(stalk);
+
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 16), amberMat);
+    tip.position.set(side * 0.88, 0.56, 0);
+    head.add(tip);
+  }
+
+  return { root, head, leftArm, rightArm, chestCore };
+}
+
+/** Feature 1 (Connect Website): Glowing 3D Infinity Loop (inspired by connect.mp4) */
+function createConnectInfinityNode(): { group: THREE.Group; comet: THREE.Mesh; curve: THREE.CatmullRomCurve3 } {
+  const group = new THREE.Group();
+  const pts: THREE.Vector3[] = [];
+  const count = 64;
+  for (let i = 0; i <= count; i++) {
+    const t = (i / count) * Math.PI * 2;
+    const scale = 0.85;
+    const denom = 1 + Math.sin(t) * Math.sin(t);
+    const x = (scale * Math.cos(t)) / denom;
+    const y = (scale * Math.sin(t) * Math.cos(t)) / denom;
+    const z = Math.sin(t) * 0.14;
+    pts.push(new THREE.Vector3(x, y, z));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+
+  // Dark glossy backing aura ring so the white-blue neon pops cleanly on the light periwinkle stage
+  const haloDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 36),
+    new THREE.MeshBasicMaterial({ color: '#0f172a', transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+  );
+  haloDisc.position.z = -0.2;
+  group.add(haloDisc);
+
+  const ringBorder = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.035, 16, 48),
+    new THREE.MeshBasicMaterial({ color: '#818cf8' }),
+  );
+  ringBorder.position.z = -0.18;
+  group.add(ringBorder);
+
+  const loop = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 80, 0.075, 12, true),
+    new THREE.MeshPhysicalMaterial({
+      color: '#e0f2fe',
+      emissive: '#6366f1',
+      emissiveIntensity: 0.9,
+      roughness: 0.1,
+      metalness: 0.2,
+    }),
+  );
+  group.add(loop);
+
+  const comet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 16, 16),
+    new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+  );
+  group.add(comet);
+
+  return { group, comet, curve };
+}
+
+/** Feature 2 (Knowledge Base): Glowing 3D Network Hub (inspired by kbase.mp4, no watermark) */
+function createKnowledgeHubNode(): { group: THREE.Group; globe: THREE.Mesh } {
+  const group = new THREE.Group();
+
+  const back = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 36),
+    new THREE.MeshBasicMaterial({ color: '#0f172a', transparent: true, opacity: 0.74, side: THREE.DoubleSide }),
+  );
+  back.position.z = -0.22;
+  group.add(back);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.035, 16, 48),
+    new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+  );
+  rim.position.z = -0.2;
+  group.add(rim);
+
+  const neonCyan = new THREE.MeshStandardMaterial({
+    color: '#bae6fd',
+    emissive: '#0284c7',
+    emissiveIntensity: 0.95,
+    roughness: 0.15,
+  });
+
+  // Central hub bar
+  const hub = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.3, 0.14), neonCyan);
+  hub.position.set(0, -0.02, 0.04);
+  group.add(hub);
+
+  // Globe (top-right)
+  const globe = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 12, 10),
+    new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true }),
+  );
+  globe.position.set(0.46, 0.44, 0.06);
+  group.add(globe);
+
+  // Laptop (top-left)
+  const laptop = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.06), neonCyan);
+  laptop.position.set(-0.46, 0.44, 0.06);
+  group.add(laptop);
+
+  // Database cylinder (bottom-left)
+  const db = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.38, 18), neonCyan);
+  db.position.set(-0.46, -0.44, 0.06);
+  group.add(db);
+
+  // Monitor (bottom-right)
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.06), neonCyan);
+  mon.position.set(0.46, -0.42, 0.06);
+  group.add(mon);
+
+  // Thin connecting spoke lines
+  const spokes: Array<[number, number]> = [
+    [-0.46, 0.44],
+    [0.46, 0.44],
+    [-0.46, -0.44],
+    [0.46, -0.42],
+  ];
+  for (const [tx, ty] of spokes) {
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0.04),
+      new THREE.Vector3(tx, ty, 0.04),
+    ]);
+    group.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: '#7dd3fc' })));
+  }
+
+  return { group, globe };
+}
+
+/** Feature 3 (3D Bot Studio): Cute Glossy White & Cyan Waving Bot (inspired by attachment 5) */
+function createWavingStudioBotNode(): { group: THREE.Group; waveArm: THREE.Group } {
+  const group = new THREE.Group();
+
+  const whiteMat = new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    roughness: 0.16,
+    metalness: 0.06,
+    clearcoat: 1,
+  });
+  const cyanMat = new THREE.MeshStandardMaterial({
+    color: '#67e8f9',
+    emissive: '#06b6d4',
+    emissiveIntensity: 0.7,
+    roughness: 0.2,
+  });
+  const visorMat = new THREE.MeshPhysicalMaterial({
+    color: '#0f172a',
+    roughness: 0.08,
+    clearcoat: 1,
+  });
+
+  const back = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 36),
+    new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
+  );
+  back.position.z = -0.22;
+  group.add(back);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.035, 16, 48),
+    new THREE.MeshBasicMaterial({ color: '#22d3ee' }),
+  );
+  rim.position.z = -0.2;
+  group.add(rim);
+
+  // Body
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 24), whiteMat);
+  body.position.set(0, -0.34, 0);
+  group.add(body);
+
+  // Head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.52, 28, 24), whiteMat);
+  head.scale.set(1.15, 0.88, 0.88);
+  head.position.set(0, 0.26, 0);
+  group.add(head);
+
+  // Visor
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.18), visorMat);
+  visor.position.set(0, 0.26, 0.36);
+  group.add(visor);
+
+  // Glowing cyan eyes
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 16), cyanMat);
+    eye.position.set(s * 0.2, 0.26, 0.46);
+    group.add(eye);
+
+    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 20), cyanMat);
+    ear.rotation.z = Math.PI / 2;
+    ear.position.set(s * 0.6, 0.26, 0);
+    group.add(ear);
+
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.28, 8), whiteMat);
+    ant.position.set(s * 0.56, 0.56, 0);
+    group.add(ant);
+
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), cyanMat);
+    tip.position.set(s * 0.56, 0.72, 0);
+    group.add(tip);
+  }
+
+  // Waving left arm (viewer's left, raised!)
+  const waveArm = new THREE.Group();
+  waveArm.position.set(-0.34, -0.22, 0.05);
+  const wUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.3, 10, 14), whiteMat);
+  wUpper.position.set(-0.18, 0.18, 0);
+  wUpper.rotation.z = 0.7;
+  waveArm.add(wUpper);
+  const wHand = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 14), cyanMat);
+  wHand.position.set(-0.34, 0.38, 0);
+  waveArm.add(wHand);
+  group.add(waveArm);
+
+  // Relaxed right arm
+  const rArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.28, 10, 14), whiteMat);
+  rArm.position.set(0.42, -0.36, 0.05);
+  rArm.rotation.z = -0.35;
+  group.add(rArm);
+
+  return { group, waveArm };
+}
+
+/** Feature 4 (One-Line Embed): Sleek glowing 3D code-bolt / embed node (inspired by one_line_embed.mp4) */
+function createEmbedNode(): { group: THREE.Group; bolt: THREE.Group } {
+  const group = new THREE.Group();
+
+  const back = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 36),
+    new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+  );
+  back.position.z = -0.22;
+  group.add(back);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.04, 16, 48),
+    new THREE.MeshBasicMaterial({ color: '#4338ca' }),
+  );
+  rim.position.z = -0.2;
+  group.add(rim);
+
+  const inkMat = new THREE.MeshStandardMaterial({
+    color: '#1e1b4b',
+    emissive: '#312e81',
+    emissiveIntensity: 0.35,
+    roughness: 0.25,
+  });
+
+  const bolt = new THREE.Group();
+  // Clean geometric `< / >` line-art glyph in 3D space
+  const leftTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.075), inkMat);
+  leftTop.position.set(-0.46, 0.14, 0.06);
+  leftTop.rotation.z = 0.65;
+  bolt.add(leftTop);
+
+  const leftBot = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.075), inkMat);
+  leftBot.position.set(-0.46, -0.14, 0.06);
+  leftBot.rotation.z = -0.65;
+  bolt.add(leftBot);
+
+  const rightTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.075), inkMat);
+  rightTop.position.set(0.46, 0.14, 0.06);
+  rightTop.rotation.z = -0.65;
+  bolt.add(rightTop);
+
+  const rightBot = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.075), inkMat);
+  rightBot.position.set(0.46, -0.14, 0.06);
+  rightBot.rotation.z = 0.65;
+  bolt.add(rightBot);
+
+  const slash = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 0.08, 0.08),
+    new THREE.MeshBasicMaterial({ color: '#4f46e5' }),
+  );
+  slash.position.set(0, 0, 0.08);
+  slash.rotation.z = 1.2;
+  bolt.add(slash);
+
+  group.add(bolt);
+
+  return { group, bolt };
 }
 
 export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow3DSceneProps) {
@@ -67,275 +509,141 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.1;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#dfe6fc');
-    scene.fog = new THREE.FogExp2('#d3dcf9', 0.023);
+    scene.fog = new THREE.FogExp2('#d3dcf9', 0.022);
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
-    camera.position.set(...WAYPOINTS[0].pos);
-    const lookTarget = new THREE.Vector3(...WAYPOINTS[0].look);
-    camera.lookAt(lookTarget);
+    camera.position.set(0, 2.25, 9.4);
 
-    // Dreamy soft studio lighting matching the frosted periwinkle reference
-    const hemi = new THREE.HemisphereLight('#ffffff', '#7e93e2', 1.45);
-    scene.add(hemi);
-
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.75);
-    keyLight.position.set(8, 14, 10);
+    // Soft studio lighting
+    scene.add(new THREE.HemisphereLight('#ffffff', '#7e93e2', 1.5));
+    const keyLight = new THREE.DirectionalLight('#ffffff', 1.9);
+    keyLight.position.set(6, 12, 10);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#8ea8ff', 1.35);
+    const rimLight = new THREE.DirectionalLight('#93b4ff', 1.35);
     rimLight.position.set(-10, 7, -8);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight('#e0e7ff', 0.85);
-    fillLight.position.set(0, 4, 12);
-    scene.add(fillLight);
-
-    // 1. Undulating Satin Periwinkle Mountains in Background
-    const hillGeo = new THREE.PlaneGeometry(120, 62, 92, 52);
+    // Undulating Satin Periwinkle Mountains
+    const hillGeo = new THREE.PlaneGeometry(120, 62, 84, 48);
     hillGeo.rotateX(-Math.PI / 2);
     const posAttr = hillGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < posAttr.count; i++) {
       const x = posAttr.getX(i);
       const z = posAttr.getZ(i);
-      // Carve a serene central valley so the sculpture stands cleanly against bright mist
-      const valley = Math.min(1, Math.pow(Math.abs(x) / 26, 1.55));
+      const valley = Math.min(1, Math.pow(Math.abs(x) / 24, 1.55));
       const backRise = Math.max(0, (-z - 6) / 28);
       const wave =
-        Math.sin(x * 0.13 + z * 0.06) * 2.2 +
-        Math.cos(x * 0.07 - z * 0.1) * 3.1 +
-        Math.sin(x * 0.22 + 1.2) * 0.7;
-      const height = Math.max(0, (wave + 4.4) * (0.28 + valley * 0.92) * (0.25 + backRise * 1.15));
-      posAttr.setY(i, height);
+        Math.sin(x * 0.13 + z * 0.06) * 2.1 +
+        Math.cos(x * 0.07 - z * 0.1) * 3.0;
+      posAttr.setY(i, Math.max(0, (wave + 4.2) * (0.28 + valley * 0.92) * (0.25 + backRise * 1.15)));
     }
     hillGeo.computeVertexNormals();
-
-    const hillMat = new THREE.MeshStandardMaterial({
-      color: '#b9c8f5',
-      roughness: 0.62,
-      metalness: 0.08,
-    });
-    const hills = new THREE.Mesh(hillGeo, hillMat);
+    const hills = new THREE.Mesh(
+      hillGeo,
+      new THREE.MeshStandardMaterial({ color: '#b9c8f5', roughness: 0.62, metalness: 0.08 }),
+    );
     hills.position.set(0, -0.35, -24);
     scene.add(hills);
 
-    // Crisp subtle white contour line over the ridge
-    const contourMat = new THREE.MeshBasicMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.16,
-      wireframe: true,
-    });
-    const hillWire = new THREE.Mesh(hillGeo, contourMat);
-    hillWire.position.set(0, -0.3, -24);
-    scene.add(hillWire);
-
-    // 2. Reflective Frosted Floor & Subtle Grid Lines
-    const floorGeo = new THREE.PlaneGeometry(140, 140);
-    floorGeo.rotateX(-Math.PI / 2);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: '#ced9f8',
-      roughness: 0.34,
-      metalness: 0.14,
-    });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.y = 0;
+    // Reflective frosted floor & subtle grid
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(140, 140).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: '#ced9f8', roughness: 0.34, metalness: 0.12 }),
+    );
     scene.add(floor);
 
     const grid = new THREE.GridHelper(90, 36, '#7f93de', '#a4b5ec');
     grid.position.y = 0.015;
     (grid.material as THREE.Material).transparent = true;
-    (grid.material as THREE.Material).opacity = 0.32;
+    (grid.material as THREE.Material).opacity = 0.28;
     scene.add(grid);
 
-    // Shared sleek frosted glass material
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#eef3ff',
-      roughness: 0.16,
-      metalness: 0.06,
-      clearcoat: 1,
-      clearcoatRoughness: 0.1,
-      iridescence: 0.7,
-      iridescenceIOR: 1.35,
-      transparent: true,
-      opacity: 0.84,
-      reflectivity: 0.9,
-    });
-
-    const pedestalMat = new THREE.MeshPhysicalMaterial({
-      color: '#e6ecfc',
-      roughness: 0.28,
-      metalness: 0.06,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.22,
-    });
-
-    const wireMat = new THREE.LineBasicMaterial({
-      color: '#637be0',
-      transparent: true,
-      opacity: 0.42,
-    });
-
-    const conduitMat = new THREE.MeshPhysicalMaterial({
-      color: '#4f6ef7',
-      emissive: '#3b5bdb',
-      emissiveIntensity: 0.35,
-      roughness: 0.2,
-      metalness: 0.3,
-      clearcoat: 1,
-    });
-
-    // 3. Central Rounded Pedestal & Hovering Sculptural Crystal Ring (Hero centerpiece)
-    const shape = new THREE.Shape();
-    const pw = 2.6;
-    const pd = 1.9;
-    const pr = 0.38;
-    shape.moveTo(-pw / 2 + pr, -pd / 2);
-    shape.lineTo(pw / 2 - pr, -pd / 2);
-    shape.quadraticCurveTo(pw / 2, -pd / 2, pw / 2, -pd / 2 + pr);
-    shape.lineTo(pw / 2, pd / 2 - pr);
-    shape.quadraticCurveTo(pw / 2, pd / 2, pw / 2 - pr, pd / 2);
-    shape.lineTo(-pw / 2 + pr, pd / 2);
-    shape.quadraticCurveTo(-pw / 2, pd / 2, -pw / 2, pd / 2 - pr);
-    shape.lineTo(-pw / 2, -pd / 2 + pr);
-    shape.quadraticCurveTo(-pw / 2, -pd / 2, -pw / 2 + pr, -pd / 2);
-
-    const pedGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.48,
+    // Central Rounded Pedestal
+    const pedShape = new THREE.Shape();
+    const pw = 2.6, pd = 1.9, pr = 0.4;
+    pedShape.moveTo(-pw / 2 + pr, -pd / 2);
+    pedShape.lineTo(pw / 2 - pr, -pd / 2);
+    pedShape.quadraticCurveTo(pw / 2, -pd / 2, pw / 2, -pd / 2 + pr);
+    pedShape.lineTo(pw / 2, pd / 2 - pr);
+    pedShape.quadraticCurveTo(pw / 2, pd / 2, pw / 2 - pr, pd / 2);
+    pedShape.lineTo(-pw / 2 + pr, pd / 2);
+    pedShape.quadraticCurveTo(-pw / 2, pd / 2, -pw / 2, pd / 2 - pr);
+    pedShape.lineTo(-pw / 2, -pd / 2 + pr);
+    pedShape.quadraticCurveTo(-pw / 2, -pd / 2, -pw / 2 + pr, -pd / 2);
+    const pedGeo = new THREE.ExtrudeGeometry(pedShape, {
+      depth: 0.46,
       bevelEnabled: true,
       bevelThickness: 0.14,
       bevelSize: 0.12,
       bevelSegments: 4,
     });
     pedGeo.rotateX(Math.PI / 2);
-    const pedestal = new THREE.Mesh(pedGeo, pedestalMat);
-    pedestal.position.set(0, 0.62, 0);
+    const pedestal = new THREE.Mesh(
+      pedGeo,
+      new THREE.MeshPhysicalMaterial({ color: '#e6ecfc', roughness: 0.28, metalness: 0.06, clearcoat: 0.65 }),
+    );
+    pedestal.position.set(0, 0.6, 0);
     scene.add(pedestal);
 
-    // Floating multi-segment glass sculpture above pedestal (reminiscent of reference center emblem)
-    const sculptureGroup = new THREE.Group();
-    sculptureGroup.position.set(0, 2.25, 0);
-    scene.add(sculptureGroup);
+    // CENTRAL 3D BOT (replaces the old ring!)
+    const bot = createCentralBot();
+    bot.root.position.set(0, 0.86, 0);
+    scene.add(bot.root);
 
-    const segCount = 4;
-    for (let i = 0; i < segCount; i++) {
-      const arc = new THREE.Mesh(
-        new THREE.TorusGeometry(1.12, 0.24, 24, 48, Math.PI * 0.39),
-        glassMat,
-      );
-      arc.rotation.z = (i * Math.PI * 2) / segCount + 0.16;
-      sculptureGroup.add(arc);
-
-      const node = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 24), conduitMat);
-      const a = (i * Math.PI * 2) / segCount + 0.55;
-      node.position.set(Math.cos(a) * 1.12, Math.sin(a) * 1.12, 0);
-      sculptureGroup.add(node);
-    }
-
-    const innerHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.62, 0.04, 16, 48),
-      new THREE.MeshBasicMaterial({ color: '#6366f1', transparent: true, opacity: 0.5 }),
-    );
-    sculptureGroup.add(innerHalo);
-
-    // 4. Frosted Wireframe Glass Cubes arranged across the floor (Stages 1–4)
-    const cubeSpecs: Array<{ x: number; z: number; size: number }> = [
-      { x: -4.2, z: -2.2, size: 1.55 },
-      { x: 0.3, z: -4.6, size: 1.85 },
-      { x: 4.5, z: -2.0, size: 1.5 },
-      { x: -2.8, z: 2.2, size: 0.72 },
-      { x: 3.1, z: 2.0, size: 0.85 },
+    // 4 FEATURE OBJECTS arranged around the central bot (revealed strictly one by one on scroll!)
+    const featurePositions: Array<[number, number, number]> = [
+      [-4.1, 2.05, -0.7], // Feature 1: Connect Website (left)
+      [-2.35, 3.0, -3.2], // Feature 2: Knowledge Base (back-left)
+      [2.35, 3.0, -3.2],  // Feature 3: 3D Bot Studio (back-right)
+      [4.1, 2.05, -0.7],  // Feature 4: One-Line Embed (right)
     ];
 
-    const floatingCubes: Array<{ group: THREE.Group; baseY: number; phase: number }> = [];
-    for (let i = 0; i < cubeSpecs.length; i++) {
-      const spec = cubeSpecs[i];
-      const g = new THREE.Group();
-      const baseY = spec.size / 2 + 0.28;
-      g.position.set(spec.x, baseY, spec.z);
+    const f1 = createConnectInfinityNode();
+    const f2 = createKnowledgeHubNode();
+    const f3 = createWavingStudioBotNode();
+    const f4 = createEmbedNode();
+    const featureGroups = [f1.group, f2.group, f3.group, f4.group];
 
-      const inner = new THREE.Mesh(
-        new THREE.BoxGeometry(spec.size * 0.76, spec.size * 0.76, spec.size * 0.76),
-        glassMat,
-      );
-      g.add(inner);
-
-      const cage = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(spec.size, spec.size, spec.size)),
-        wireMat,
-      );
-      g.add(cage);
-
-      // Small base disc beneath each cube
-      const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(spec.size * 0.42, spec.size * 0.48, 0.1, 24),
-        pedestalMat,
-      );
-      disc.position.set(spec.x, 0.05, spec.z);
-      scene.add(disc);
-
+    featureGroups.forEach((g, idx) => {
+      g.position.set(...featurePositions[idx]);
+      g.scale.setScalar(0.001);
+      g.visible = false;
       scene.add(g);
-      floatingCubes.push({ group: g, baseY, phase: i * 1.15 });
-    }
-
-    // 5. Smooth 3D Glowing Glass Conduit Tubes connecting pedestal to cubes
-    const pipePaths: Array<Array<[number, number, number]>> = [
-      [
-        [-1.1, 0.08, 0],
-        [-2.5, 0.08, 0],
-        [-3.2, 0.08, -1.2],
-        [-4.2, 0.08, -2.2],
-      ],
-      [
-        [1.1, 0.08, 0],
-        [2.6, 0.08, 0],
-        [3.4, 0.08, -1.1],
-        [4.5, 0.08, -2.0],
-      ],
-      [
-        [-4.2, 0.08, -2.2],
-        [-2.6, 0.08, -3.8],
-        [-1.1, 0.08, -4.6],
-        [0.3, 0.08, -4.6],
-      ],
-      [
-        [4.5, 0.08, -2.0],
-        [2.8, 0.08, -3.7],
-        [1.4, 0.08, -4.6],
-        [0.3, 0.08, -4.6],
-      ],
-      [
-        [0, 0.08, 0.9],
-        [-1.4, 0.08, 1.8],
-        [-2.8, 0.08, 2.2],
-      ],
-      [
-        [0, 0.08, 0.9],
-        [1.6, 0.08, 1.7],
-        [3.1, 0.08, 2.0],
-      ],
-    ];
-
-    const pulseNodes: Array<{ mesh: THREE.Mesh; curve: THREE.CatmullRomCurve3; offset: number }> = [];
-    const pulseGeo = new THREE.SphereGeometry(0.11, 14, 14);
-    const pulseMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-
-    pipePaths.forEach((pts, idx) => {
-      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-      const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.045, 10, false);
-      const tube = new THREE.Mesh(tubeGeo, conduitMat);
-      scene.add(tube);
-
-      const pulse = new THREE.Mesh(pulseGeo, pulseMat);
-      scene.add(pulse);
-      pulseNodes.push({ mesh: pulse, curve, offset: idx * 0.17 });
     });
 
-    // Subtle pointer parallax
+    // 4 smooth 3D lines connecting the BOTTOM of the central bot to each feature object
+    // Drawn progressively as each scroll stage completes!
+    const lineMat = new THREE.MeshPhysicalMaterial({
+      color: '#4f6ef7',
+      emissive: '#3b5bdb',
+      emissiveIntensity: 0.45,
+      roughness: 0.2,
+    });
+    const connectorMeshes: THREE.Mesh[] = [];
+    const totalIndicesList: number[] = [];
+
+    featurePositions.forEach(([fx, fy, fz]) => {
+      const start = new THREE.Vector3(0, 0.32, 0.15);
+      const mid1 = new THREE.Vector3(fx * 0.42, 0.08, fz * 0.32);
+      const mid2 = new THREE.Vector3(fx * 0.85, 0.08, fz * 0.85);
+      const end = new THREE.Vector3(fx, fy - 1.15, fz);
+      const curve = new THREE.CatmullRomCurve3([start, mid1, mid2, end]);
+      const geo = new THREE.TubeGeometry(curve, 64, 0.055, 8, false);
+      const mesh = new THREE.Mesh(geo, lineMat);
+      const count = geo.index ? geo.index.count : geo.attributes.position.count;
+      totalIndicesList.push(count);
+      geo.setDrawRange(0, 0);
+      scene.add(mesh);
+      connectorMeshes.push(mesh);
+    });
+
+    // Mouse parallax
     let pointerX = 0;
     let pointerY = 0;
     const onPointerMove = (e: PointerEvent) => {
@@ -353,63 +661,117 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     let rafId = 0;
     const clock = new THREE.Clock();
-    const curPos = new THREE.Vector3(...WAYPOINTS[0].pos);
-    const curLook = new THREE.Vector3(...WAYPOINTS[0].look);
+    const curPos = new THREE.Vector3(0, 2.25, 9.4);
+    const curLook = new THREE.Vector3(0, 1.8, 0);
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
+      const p = clamp(progressRef.current, 0, 1);
 
-      // Animate centerpiece sculpture
-      if (!prefersReduced) {
-        sculptureGroup.position.y = 2.25 + Math.sin(t * 1.15) * 0.14;
-        sculptureGroup.rotation.y = t * 0.32;
-        sculptureGroup.rotation.x = Math.sin(t * 0.55) * 0.08;
-        innerHalo.rotation.x = t * 0.45;
+      // Reveal windows for the 4 features (each appears smoothly on its scroll)
+      // 0.00..0.14 = Hero (Bot ONLY, no features, no lines)
+      // 0.14..0.34 = Scroll 1: Connect Website + line 1
+      // 0.34..0.54 = Scroll 2: Knowledge Base + line 2
+      // 0.54..0.74 = Scroll 3: 3D Bot Studio + line 3
+      // 0.74..0.92 = Scroll 4: One-Line Embed + line 4 (all 4 arranged around central bot!)
+      // 0.92..1.00 = Scroll 5: Login / Register frosted popup
+      const reveals = [
+        smoothstep(0.12, 0.22, p),
+        smoothstep(0.32, 0.42, p),
+        smoothstep(0.52, 0.62, p),
+        smoothstep(0.72, 0.82, p),
+      ];
+      const lineDraws = [
+        smoothstep(0.18, 0.31, p),
+        smoothstep(0.38, 0.51, p),
+        smoothstep(0.58, 0.71, p),
+        smoothstep(0.78, 0.9, p),
+      ];
 
-        for (const fc of floatingCubes) {
-          fc.group.position.y = fc.baseY + Math.sin(t * 1.1 + fc.phase) * 0.12;
-          fc.group.rotation.y = t * 0.18 + fc.phase;
-        }
+      // Update each feature object visibility, scale, gentle hover, and progressive line draw
+      for (let i = 0; i < 4; i++) {
+        const rv = reveals[i];
+        const g = featureGroups[i];
+        g.visible = rv > 0.01;
+        const s = 0.2 + rv * 0.78;
+        g.scale.setScalar(s);
+        g.position.y = featurePositions[i][1] + (prefersReduced ? 0 : Math.sin(t * 1.4 + i * 1.5) * 0.1);
+        g.lookAt(camera.position.x, g.position.y, camera.position.z);
 
-        for (const pn of pulseNodes) {
-          const u = (t * 0.22 + pn.offset) % 1;
-          const pt = pn.curve.getPointAt(u);
-          pn.mesh.position.set(pt.x, pt.y + 0.02, pt.z);
-        }
+        const drawCount = Math.floor(totalIndicesList[i] * lineDraws[i]);
+        (connectorMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, drawCount);
       }
 
-      // Compute interpolated camera target from scrollProgress or authMode
-      if (authModeRef.current) {
-        targetPos.set(
-          AUTH_WAYPOINT.pos[0] + pointerX * 0.45,
-          AUTH_WAYPOINT.pos[1] - pointerY * 0.22,
-          AUTH_WAYPOINT.pos[2],
-        );
-        targetLook.set(...AUTH_WAYPOINT.look);
-      } else {
-        const p = Math.max(0, Math.min(1, progressRef.current));
-        const maxIdx = WAYPOINTS.length - 1;
-        const scaled = p * maxIdx;
-        const i0 = Math.floor(scaled);
-        const i1 = Math.min(maxIdx, i0 + 1);
-        const localT = scaled - i0;
-        const smoothT = localT * localT * (3 - 2 * localT);
-        const a = WAYPOINTS[i0];
-        const b = WAYPOINTS[i1];
+      // Feature-specific internal animations
+      if (!prefersReduced) {
+        const u = (t * 0.32) % 1;
+        f1.comet.position.copy(f1.curve.getPointAt(u));
+        f2.globe.rotation.y = t * 0.45;
+        f3.waveArm.rotation.z = Math.sin(t * 4.2) * 0.38;
+        f4.bolt.rotation.z = Math.sin(t * 1.6) * 0.08;
+      }
 
-        targetPos.set(
-          lerp(a.pos[0], b.pos[0], smoothT) + pointerX * 0.55,
-          lerp(a.pos[1], b.pos[1], smoothT) - pointerY * 0.28,
-          lerp(a.pos[2], b.pos[2], smoothT),
-        );
-        targetLook.set(
-          lerp(a.look[0], b.look[0], smoothT),
-          lerp(a.look[1], b.look[1], smoothT),
-          lerp(a.look[2], b.look[2], smoothT),
-        );
+      // Central Bot gentle breathing + turning & POINTING arm toward the currently revealing feature!
+      if (!prefersReduced) {
+        bot.root.position.y = 0.86 + Math.sin(t * 1.8) * 0.04;
+      }
+
+      let targetBotYaw = 0;
+      let targetLeftArmZ = 0;
+      let targetLeftArmX = 0;
+      let targetRightArmZ = 0;
+      let targetRightArmX = 0;
+
+      if (authModeRef.current || p >= 0.88) {
+        // Final panoramic & login pose: proud welcoming front pose
+        targetBotYaw = Math.sin(t * 0.6) * 0.08;
+        targetLeftArmX = -0.35;
+        targetRightArmX = -0.35;
+      } else if (p >= 0.72) {
+        // Point right at Feature 4 (One-Line Embed)
+        targetBotYaw = 0.52;
+        targetRightArmZ = 1.15;
+        targetRightArmX = -0.35;
+      } else if (p >= 0.52) {
+        // Point back-right at Feature 3 (3D Bot Studio)
+        targetBotYaw = 0.36;
+        targetRightArmZ = 1.45;
+        targetRightArmX = -0.65;
+      } else if (p >= 0.32) {
+        // Point back-left at Feature 2 (Knowledge Base)
+        targetBotYaw = -0.36;
+        targetLeftArmZ = -1.45;
+        targetLeftArmX = -0.65;
+      } else if (p >= 0.12) {
+        // Point left at Feature 1 (Connect Website)
+        targetBotYaw = -0.52;
+        targetLeftArmZ = -1.15;
+        targetLeftArmX = -0.35;
+      }
+
+      bot.root.rotation.y += (targetBotYaw - bot.root.rotation.y) * 0.08;
+      bot.head.rotation.y = Math.sin(t * 0.9) * 0.06;
+      bot.leftArm.rotation.z += (targetLeftArmZ - bot.leftArm.rotation.z) * 0.09;
+      bot.leftArm.rotation.x += (targetLeftArmX - bot.leftArm.rotation.x) * 0.09;
+      bot.rightArm.rotation.z += (targetRightArmZ - bot.rightArm.rotation.z) * 0.09;
+      bot.rightArm.rotation.x += (targetRightArmX - bot.rightArm.rotation.x) * 0.09;
+
+      // Camera pulls smoothly back as features appear so ALL 4 + central bot frame beautifully!
+      if (authModeRef.current || p >= 0.92) {
+        targetPos.set(pointerX * 0.4, 2.7 - pointerY * 0.2, 12.6);
+        targetLook.set(0, 1.9, -1.2);
+      } else if (p >= 0.72) {
+        targetPos.set(pointerX * 0.45, 2.6 - pointerY * 0.2, 12.4);
+        targetLook.set(0, 1.9, -1.0);
+      } else if (p >= 0.12) {
+        targetPos.set(pointerX * 0.45, 2.45 - pointerY * 0.2, 11.4);
+        targetLook.set(0, 1.85, -0.8);
+      } else {
+        targetPos.set(pointerX * 0.5, 2.15 - pointerY * 0.2, 8.6);
+        targetLook.set(0, 1.75, 0);
       }
 
       const ease = prefersReduced ? 1 : 0.065;
@@ -429,17 +791,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       window.removeEventListener('resize', onResize);
       renderer.dispose();
       hillGeo.dispose();
-      hillMat.dispose();
-      contourMat.dispose();
-      floorGeo.dispose();
-      floorMat.dispose();
-      glassMat.dispose();
-      pedestalMat.dispose();
-      wireMat.dispose();
-      conduitMat.dispose();
       pedGeo.dispose();
-      pulseGeo.dispose();
-      pulseMat.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
