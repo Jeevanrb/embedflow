@@ -17,56 +17,122 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Build the cute boxy yellow tracked robot with oversized binocular eyes (inspired by the user's upload) */
+/** Generate a weathered metallic yellow painted canvas texture with panel seams & scuffs */
+function createWeatheredMetalTexture(baseHex: string, grimeAlpha: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle vertical grime & worn edges
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, `rgba(60, 40, 18, ${grimeAlpha * 0.6})`);
+  grad.addColorStop(0.18, 'rgba(255,255,255,0.06)');
+  grad.addColorStop(0.82, 'rgba(0,0,0,0.04)');
+  grad.addColorStop(1, `rgba(45, 28, 12, ${grimeAlpha})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine scuff specks & weathering
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = Math.random() * 2.2;
+    ctx.fillStyle =
+      Math.random() > 0.35
+        ? `rgba(72, 48, 22, ${Math.random() * grimeAlpha * 0.55})`
+        : `rgba(255, 250, 235, ${Math.random() * 0.25})`;
+    ctx.fillRect(x, y, r, r);
+  }
+
+  // Subtle panel seam & rivets
+  ctx.strokeStyle = 'rgba(40, 28, 14, 0.28)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, size - 16, size - 16);
+  ctx.fillStyle = 'rgba(40, 28, 14, 0.35)';
+  for (const [rx, ry] of [
+    [18, 18],
+    [size - 18, 18],
+    [18, size - 18],
+    [size - 18, size - 18],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Build the cute boxy yellow tracked robot with glossy clearcoat shine, weathered details, sprout & tracking eyes */
 function createCentralBot(): {
   root: THREE.Group;
   head: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
   chestCore: THREE.Mesh;
+  eyePupils: THREE.Group[];
+  textures: THREE.Texture[];
 } {
   const root = new THREE.Group();
 
-  const yellowMat = new THREE.MeshStandardMaterial({
-    color: '#eab308',
-    roughness: 0.44,
-    metalness: 0.24,
+  const yellowTex = createWeatheredMetalTexture('#e5ad1a', 0.42);
+  const eyeFaceTex = createWeatheredMetalTexture('#ebeef2', 0.26);
+
+  const yellowMat = new THREE.MeshPhysicalMaterial({
+    map: yellowTex,
+    roughness: 0.28,
+    metalness: 0.42,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.18,
   });
-  const warmYellowMat = new THREE.MeshStandardMaterial({
+  const warmYellowMat = new THREE.MeshPhysicalMaterial({
     color: '#facc15',
-    roughness: 0.38,
-    metalness: 0.22,
+    roughness: 0.24,
+    metalness: 0.38,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.14,
   });
   const treadMat = new THREE.MeshStandardMaterial({
-    color: '#262b33',
-    roughness: 0.78,
-    metalness: 0.25,
+    color: '#22272f',
+    roughness: 0.65,
+    metalness: 0.36,
   });
-  const slateMat = new THREE.MeshStandardMaterial({
+  const slateMat = new THREE.MeshPhysicalMaterial({
     color: '#475569',
-    roughness: 0.42,
-    metalness: 0.58,
-  });
-  const podWhiteMat = new THREE.MeshStandardMaterial({
-    color: '#e5e7eb',
     roughness: 0.28,
-    metalness: 0.22,
+    metalness: 0.68,
+    clearcoat: 0.55,
   });
-  const darkMetal = new THREE.MeshStandardMaterial({
+  const podWhiteMat = new THREE.MeshPhysicalMaterial({
+    map: eyeFaceTex,
+    roughness: 0.22,
+    metalness: 0.25,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
+  });
+  const darkMetal = new THREE.MeshPhysicalMaterial({
     color: '#1e293b',
-    roughness: 0.35,
-    metalness: 0.7,
+    roughness: 0.26,
+    metalness: 0.78,
+    clearcoat: 0.6,
   });
   const eyeGlass = new THREE.MeshPhysicalMaterial({
-    color: '#040b14',
+    color: '#030a12',
     emissive: '#0284c7',
-    emissiveIntensity: 0.28,
-    roughness: 0.05,
-    metalness: 0.2,
+    emissiveIntensity: 0.32,
+    roughness: 0.04,
+    metalness: 0.22,
     clearcoat: 1,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.03,
   });
-  const eyeGlint = new THREE.MeshBasicMaterial({ color: '#f0f9ff' });
+  const eyeGlint = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 
   // 1. Triangular Tank Treads on left & right
   const treadShape = new THREE.Shape();
@@ -188,6 +254,24 @@ function createCentralBot(): {
 
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
+
+  // Cute tiny green plant sprout in left hand (iconic detail from the user's photo!)
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 0.65 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#84cc16', roughness: 0.5, side: THREE.DoubleSide });
+  const sprout = new THREE.Group();
+  sprout.position.set(-0.24, -0.62, 0.34);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.34, 8), stemMat);
+  stem.position.y = 0.16;
+  sprout.add(stem);
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), leafMat);
+    leaf.scale.set(1.6, 0.28, 0.72);
+    leaf.position.set(s * 0.09, 0.31, 0);
+    leaf.rotation.z = s * 0.35;
+    sprout.add(leaf);
+  }
+  leftArm.add(sprout);
+
   root.add(leftArm);
   root.add(rightArm);
 
@@ -213,7 +297,8 @@ function createCentralBot(): {
   bridge.position.set(0, 0.88, 0.04);
   head.add(bridge);
 
-  // Left & right oversized rounded binocular eye pods
+  // Left & right oversized rounded binocular eye pods with TRACKING PUPILS
+  const eyePupils: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const podGroup = new THREE.Group();
     podGroup.position.set(side * 0.34, 0.88, 0.04);
@@ -228,31 +313,37 @@ function createCentralBot(): {
     whiteFace.position.z = 0.2;
     podGroup.add(whiteFace);
 
+    // Movable pupil assembly (tracks whichever feature the bot points to!)
+    const pupilGroup = new THREE.Group();
+    pupilGroup.position.set(0, 0, 0.23);
+
     const lens = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 24), eyeGlass);
-    lens.position.set(0, 0, 0.22);
-    podGroup.add(lens);
+    pupilGroup.add(lens);
 
     // Bright sky-blue iris ring
     const iris = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.025, 12, 28),
+      new THREE.TorusGeometry(0.14, 0.028, 12, 28),
       new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
     );
-    iris.position.set(0, 0, 0.41);
-    podGroup.add(iris);
+    iris.position.set(0, 0, 0.19);
+    pupilGroup.add(iris);
 
     // Big glossy specular eye glint
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeGlint);
-    glint.position.set(-0.06, 0.075, 0.415);
-    podGroup.add(glint);
+    glint.position.set(-0.06, 0.075, 0.195);
+    pupilGroup.add(glint);
 
     const glint2 = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), eyeGlint);
-    glint2.position.set(0.06, -0.05, 0.42);
-    podGroup.add(glint2);
+    glint2.position.set(0.06, -0.05, 0.2);
+    pupilGroup.add(glint2);
+
+    podGroup.add(pupilGroup);
+    eyePupils.push(pupilGroup);
 
     head.add(podGroup);
   }
 
-  return { root, head, leftArm, rightArm, chestCore };
+  return { root, head, leftArm, rightArm, chestCore, eyePupils, textures: [yellowTex, eyeFaceTex] };
 }
 
 /** Feature 1 (Connect Website): Glowing 3D Infinity Loop (inspired by connect.mp4) */
@@ -812,36 +903,53 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       let targetLeftArmX = 0;
       let targetRightArmZ = 0;
       let targetRightArmX = 0;
+      let targetEyeX = pointerX * 0.055;
+      let targetEyeY = -pointerY * 0.04;
 
       if (authModeRef.current || p >= 0.88) {
-        // Final panoramic & login pose: proud welcoming front pose
+        // Final panoramic & login pose: proud welcoming front pose, eyes look at viewer
         targetBotYaw = Math.sin(t * 0.6) * 0.08;
         targetLeftArmX = -0.35;
         targetRightArmX = -0.35;
+        targetEyeX = pointerX * 0.045;
+        targetEyeY = -pointerY * 0.03;
       } else if (p >= 0.72) {
-        // Point right at Feature 4 (One-Line Embed)
+        // Point & look right at Feature 4 (One-Line Embed)
         targetBotYaw = 0.52;
         targetRightArmZ = 1.15;
         targetRightArmX = -0.35;
+        targetEyeX = 0.085;
+        targetEyeY = 0.015;
       } else if (p >= 0.52) {
-        // Point back-right at Feature 3 (3D Bot Studio)
+        // Point & look back-right at Feature 3 (3D Bot Studio)
         targetBotYaw = 0.36;
         targetRightArmZ = 1.45;
         targetRightArmX = -0.65;
+        targetEyeX = 0.075;
+        targetEyeY = 0.05;
       } else if (p >= 0.32) {
-        // Point back-left at Feature 2 (Knowledge Base)
+        // Point & look back-left at Feature 2 (Knowledge Base)
         targetBotYaw = -0.36;
         targetLeftArmZ = -1.45;
         targetLeftArmX = -0.65;
+        targetEyeX = -0.075;
+        targetEyeY = 0.05;
       } else if (p >= 0.12) {
-        // Point left at Feature 1 (Connect Website)
+        // Point & look left at Feature 1 (Connect Website)
         targetBotYaw = -0.52;
         targetLeftArmZ = -1.15;
         targetLeftArmX = -0.35;
+        targetEyeX = -0.085;
+        targetEyeY = 0.015;
       }
 
       bot.root.rotation.y += (targetBotYaw - bot.root.rotation.y) * 0.08;
-      bot.head.rotation.y = Math.sin(t * 0.9) * 0.06;
+      bot.head.rotation.y += (targetEyeX * 2.2 - bot.head.rotation.y) * 0.08;
+      bot.head.rotation.x += (-targetEyeY * 1.4 - bot.head.rotation.x) * 0.08;
+      for (const pupil of bot.eyePupils) {
+        pupil.position.x += (targetEyeX - pupil.position.x) * 0.14;
+        pupil.position.y += (targetEyeY - pupil.position.y) * 0.14;
+      }
       bot.leftArm.rotation.z += (targetLeftArmZ - bot.leftArm.rotation.z) * 0.09;
       bot.leftArm.rotation.x += (targetLeftArmX - bot.leftArm.rotation.x) * 0.09;
       bot.rightArm.rotation.z += (targetRightArmZ - bot.rightArm.rotation.z) * 0.09;
@@ -907,6 +1015,9 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       renderer.dispose();
       hillGeo.dispose();
       pedGeo.dispose();
+      for (const tex of bot.textures) {
+        tex.dispose();
+      }
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
