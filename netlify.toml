@@ -1,10 +1,29 @@
 [build]
   command = "npm run build"
   publish = "dist"
+  functions = "netlify/functions"
 
-[build.environment]
-  VITE_API_BASE_URL = "https://embedflow-nine.vercel.app"
-  VITE_PRODUCTION_APP_URL = "https://embedflow-nine.vercel.app"
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["better-sqlite3", "pg", "unpdf"]
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/widget.js"
+  to = "/.netlify/functions/api"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/test-site"
+  to = "/.netlify/functions/api"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/*"
