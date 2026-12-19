@@ -827,19 +827,18 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     scene.add(bot.root);
 
     let customBotRoot: THREE.Object3D | null = null;
+    let botMixer: THREE.AnimationMixer | null = null;
     const gltfLoader = new GLTFLoader();
     gltfLoader.load(
-      '/models/central-bot.glb',
+      '/models/wall-e.glb',
       (gltf) => {
         const model = gltf.scene;
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
         box.getSize(size);
-        box.getCenter(center);
 
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 2.65 / maxDim;
+        const scale = 2.45 / maxDim;
         model.scale.setScalar(scale);
 
         // Recompute scaled bounds to sit flush directly on the floor (y = 0.02)
@@ -850,13 +849,53 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         model.position.z -= scaledCenter.z;
         model.position.y -= scaledBox.min.y;
 
+        // Enhance WALL-E's colors, PBR metalness/roughness, and glossy glass eye lenses
         model.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
             const mesh = child as THREE.Mesh;
             mesh.castShadow = true;
             mesh.receiveShadow = true;
+
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => {
+              if (!m || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+              const mat = m as THREE.MeshStandardMaterial;
+              const name = (mat.name || '').toLowerCase();
+
+              if (name.includes('lens')) {
+                mat.color.set('#cceeff');
+                mat.roughness = 0.06;
+                mat.metalness = 0.92;
+                mat.envMapIntensity = 2.4;
+                mat.emissive = new THREE.Color('#38bdf8');
+                mat.emissiveIntensity = 0.34;
+              } else if (name.includes('body')) {
+                // Boost warm golden-yellow body richness & studio sheen
+                mat.color.offsetHSL(0, 0.14, 0.08);
+                mat.roughness = 0.34;
+                mat.metalness = 0.42;
+                mat.envMapIntensity = 1.65;
+              } else {
+                // Arms, neck & tracks: crisp brushed titanium / warm steel
+                mat.color.offsetHSL(0, 0.04, 0.08);
+                mat.roughness = 0.3;
+                mat.metalness = 0.65;
+                mat.envMapIntensity = 1.75;
+              }
+              mat.needsUpdate = true;
+            });
           }
         });
+
+        // Start WALL-E's built-in idle skeletal animation
+        if (gltf.animations && gltf.animations.length > 0) {
+          botMixer = new THREE.AnimationMixer(model);
+          const idleClip =
+            gltf.animations.find((a) => a.name === 'WALE_Idle') || gltf.animations[0];
+          const action = botMixer.clipAction(idleClip);
+          action.setEffectiveTimeScale(0.85);
+          action.play();
+        }
 
         const wrapper = new THREE.Group();
         wrapper.position.set(0, 0.02, 0);
@@ -868,7 +907,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       },
       undefined,
       () => {
-        // No custom .glb placed yet — keep the procedural tracked robot seamlessly
+        // Fallback: keep procedural tracked robot if /models/wall-e.glb fails to load
       },
     );
 
@@ -1023,8 +1062,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
       const p = clamp(progressRef.current, 0, 1);
+
+      if (botMixer && !prefersReduced) {
+        botMixer.update(dt);
+      }
 
       // Reveal windows for the 4 features (each appears smoothly on its scroll)
       // 0.00..0.12 = Hero (Bot ONLY, no features, no lines)
@@ -1249,6 +1293,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (botMixer) botMixer.stopAllAction();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
       renderer.dispose();
@@ -1269,10 +1314,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="fixed inset-0 z-0 pointer-events-none"
-      style={{
-        background: 'linear-gradient(180deg, #dde4fb 0%, #cfd9f8 65%, #9caee8 100%)',
-      }}
+      className="fixed inset-0 z-0 pointer-events-none bg-transparent"
     />
   );
 }
