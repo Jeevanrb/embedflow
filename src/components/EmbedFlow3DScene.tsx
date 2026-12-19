@@ -17,7 +17,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Build the cute chunky metallic-amber/bronze/slate central bot inspired by the user's first image */
+/** Build the cute boxy yellow tracked robot with oversized binocular eyes (inspired by the user's upload) */
 function createCentralBot(): {
   root: THREE.Group;
   head: THREE.Group;
@@ -27,114 +27,160 @@ function createCentralBot(): {
 } {
   const root = new THREE.Group();
 
-  const bronzeMat = new THREE.MeshStandardMaterial({
-    color: '#c99658',
-    roughness: 0.34,
-    metalness: 0.58,
+  const yellowMat = new THREE.MeshStandardMaterial({
+    color: '#eab308',
+    roughness: 0.44,
+    metalness: 0.24,
+  });
+  const warmYellowMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    roughness: 0.38,
+    metalness: 0.22,
+  });
+  const treadMat = new THREE.MeshStandardMaterial({
+    color: '#262b33',
+    roughness: 0.78,
+    metalness: 0.25,
   });
   const slateMat = new THREE.MeshStandardMaterial({
-    color: '#5f6f79',
+    color: '#475569',
     roughness: 0.42,
-    metalness: 0.5,
+    metalness: 0.58,
   });
-  const amberMat = new THREE.MeshStandardMaterial({
-    color: '#f59e0b',
-    emissive: '#b45309',
-    emissiveIntensity: 0.28,
+  const podWhiteMat = new THREE.MeshStandardMaterial({
+    color: '#e5e7eb',
     roughness: 0.28,
-    metalness: 0.55,
+    metalness: 0.22,
   });
   const darkMetal = new THREE.MeshStandardMaterial({
     color: '#1e293b',
     roughness: 0.35,
-    metalness: 0.72,
+    metalness: 0.7,
   });
   const eyeGlass = new THREE.MeshPhysicalMaterial({
-    color: '#07141f',
-    emissive: '#0891b2',
-    emissiveIntensity: 0.22,
-    roughness: 0.06,
-    metalness: 0.25,
+    color: '#040b14',
+    emissive: '#0284c7',
+    emissiveIntensity: 0.28,
+    roughness: 0.05,
+    metalness: 0.2,
     clearcoat: 1,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.04,
   });
-  const eyeGlint = new THREE.MeshBasicMaterial({ color: '#e0f2fe' });
+  const eyeGlint = new THREE.MeshBasicMaterial({ color: '#f0f9ff' });
 
-  // Legs & chunky boots
+  // 1. Triangular Tank Treads on left & right
+  const treadShape = new THREE.Shape();
+  treadShape.moveTo(-0.52, 0.0);
+  treadShape.lineTo(0.56, 0.0);
+  treadShape.quadraticCurveTo(0.72, 0.0, 0.66, 0.18);
+  treadShape.lineTo(0.28, 0.68);
+  treadShape.quadraticCurveTo(0.16, 0.82, 0.0, 0.74);
+  treadShape.lineTo(-0.46, 0.34);
+  treadShape.quadraticCurveTo(-0.62, 0.2, -0.52, 0.0);
+
+  const treadGeo = new THREE.ExtrudeGeometry(treadShape, {
+    depth: 0.38,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.03,
+    bevelSegments: 2,
+  });
+
   for (const side of [-1, 1]) {
-    const leg = new THREE.Group();
-    leg.position.set(side * 0.38, 0.32, 0);
+    const tread = new THREE.Mesh(treadGeo, treadMat);
+    tread.position.set(side * 0.72 - 0.19, 0.02, -0.1);
+    tread.rotation.y = Math.PI / 2;
+    root.add(tread);
 
-    // Spring segments
-    for (let s = 0; s < 4; s++) {
-      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 10, 20), darkMetal);
-      coil.rotation.x = Math.PI / 2;
-      coil.position.y = 0.04 + s * 0.085;
-      leg.add(coil);
+    // Metallic drive wheel hubs peeking out the side
+    for (const [wy, wz, wr] of [
+      [0.2, -0.32, 0.14],
+      [0.2, 0.26, 0.14],
+      [0.54, 0.02, 0.12],
+    ] as Array<[number, number, number]>) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, 0.44, 18), slateMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * 0.72, wy, wz);
+      root.add(wheel);
     }
 
-    // Boot
-    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 18), slateMat);
-    boot.scale.set(1.05, 0.72, 1.25);
-    boot.position.set(0, -0.14, 0.05);
-    leg.add(boot);
-
-    // Amber toes
-    for (const toeX of [-0.11, 0.11]) {
-      const toe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.22), amberMat);
-      toe.position.set(toeX, -0.22, 0.24);
-      toe.rotation.x = 0.15;
-      leg.add(toe);
-    }
-
-    root.add(leg);
+    // Yellow track guard fender arch
+    const fender = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.56), yellowMat);
+    fender.position.set(side * 0.55, 0.72, -0.02);
+    fender.rotation.x = 0.22;
+    root.add(fender);
   }
 
-  // Torso
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.3, 0.56, 28), bronzeMat);
-  torso.position.set(0, 0.96, 0);
+  // 2. Boxy Yellow Cube Torso
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.96, 0.9), yellowMat);
+  torso.position.set(0, 0.9, 0);
   root.add(torso);
 
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.12, 24), slateMat);
-  belt.position.set(0, 0.68, 0);
-  root.add(belt);
+  // Top chest trim bezel
+  const topTrim = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.94), warmYellowMat);
+  topTrim.position.set(0, 1.38, 0);
+  root.add(topTrim);
 
-  // Chest core ring
-  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 16, 32), amberMat);
-  coreRing.position.set(0, 0.98, 0.39);
-  root.add(coreRing);
+  // Dark metallic chest control panel
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.26, 0.08), slateMat);
+  panel.position.set(0, 1.18, 0.44);
+  root.add(panel);
 
+  // Left chest indicator lens
+  const lensRing = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 12, 20), podWhiteMat);
+  lensRing.position.set(-0.28, 1.18, 0.49);
+  root.add(lensRing);
+
+  // Subtle glowing blue status core dot on chest
   const chestCore = new THREE.Mesh(
-    new THREE.SphereGeometry(0.13, 20, 20),
+    new THREE.SphereGeometry(0.055, 16, 16),
     new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
   );
-  chestCore.position.set(0, 0.98, 0.39);
+  chestCore.position.set(0.24, 1.18, 0.49);
   root.add(chestCore);
 
-  // Articulated Arms (pivoting at shoulders so they can point cleanly!)
+  // Tiny yellow charge bars
+  for (let b = 0; b < 3; b++) {
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.09, 0.03),
+      new THREE.MeshBasicMaterial({ color: '#fde047' }),
+    );
+    bar.position.set(-0.04 + b * 0.065, 1.18, 0.49);
+    root.add(bar);
+  }
+
+  // Lower front bumper bolts
+  for (const bx of [-0.28, 0.08]) {
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 14), darkMetal);
+    vent.rotation.x = Math.PI / 2;
+    vent.position.set(bx, 0.62, 0.46);
+    root.add(vent);
+  }
+
+  // 3. Articulated Yellow Arms with Pincer Fingers
   const makeArm = (side: number) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.58, 1.12, 0);
+    shoulder.position.set(side * 0.62, 1.08, 0.05);
 
-    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 16), darkMetal);
-    shoulder.add(joint);
+    const mount = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), darkMetal);
+    shoulder.add(mount);
 
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 12, 20), slateMat);
-    forearm.position.set(side * 0.1, -0.34, 0.05);
-    forearm.rotation.z = side * 0.18;
-    shoulder.add(forearm);
+    const armBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 0.22), yellowMat);
+    armBar.position.set(side * 0.14, -0.26, 0.14);
+    armBar.rotation.z = side * 0.24;
+    armBar.rotation.x = -0.22;
+    shoulder.add(armBar);
 
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.032, 12, 24), amberMat);
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.set(side * 0.14, -0.5, 0.05);
-    shoulder.add(cuff);
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.14, 14), slateMat);
+    wrist.position.set(side * 0.22, -0.54, 0.22);
+    shoulder.add(wrist);
 
-    // Expressive pointing fingers
-    for (let f = -1; f <= 1; f++) {
-      const finger = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.18, 10), f === 0 ? amberMat : darkMetal);
-      finger.position.set(side * 0.16 + f * 0.08, -0.68, 0.08);
-      finger.rotation.z = Math.PI + f * 0.15;
-      shoulder.add(finger);
+    // Pincer claws (expressive pointing hand!)
+    for (const f of [-1, 1]) {
+      const claw = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.1), darkMetal);
+      claw.position.set(side * 0.22 + f * 0.06, -0.68, 0.28);
+      claw.rotation.z = f * 0.18;
+      shoulder.add(claw);
     }
 
     return shoulder;
@@ -145,57 +191,65 @@ function createCentralBot(): {
   root.add(leftArm);
   root.add(rightArm);
 
-  // Big cute domed Head
+  // 4. Slender Articulated Neck + Oversized Iconic Binocular Eyes Head
   const head = new THREE.Group();
-  head.position.set(0, 1.78, 0);
+  head.position.set(0, 1.42, 0);
   root.add(head);
 
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.76, 40, 32), bronzeMat);
-  cranium.scale.set(1.12, 0.9, 0.96);
-  head.add(cranium);
+  const neckBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 16), darkMetal);
+  neckBase.position.y = 0.04;
+  head.add(neckBase);
 
-  // Center vertical metallic stripe
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.92, 0.12), amberMat);
-  stripe.position.set(0, 0.02, 0.66);
-  head.add(stripe);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.54, 16), yellowMat);
+  neck.position.y = 0.34;
+  head.add(neck);
 
-  // Mouth slit
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.06), darkMetal);
-  mouth.position.set(0, -0.22, 0.72);
-  head.add(mouth);
+  const neckJoint = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 14), darkMetal);
+  neckJoint.position.y = 0.62;
+  head.add(neckJoint);
 
-  // Big glossy round eyes
+  // Binocular eye bridge
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.34), slateMat);
+  bridge.position.set(0, 0.88, 0.04);
+  head.add(bridge);
+
+  // Left & right oversized rounded binocular eye pods
   for (const side of [-1, 1]) {
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.048, 16, 32), slateMat);
-    rim.position.set(side * 0.34, 0.0, 0.63);
-    head.add(rim);
+    const podGroup = new THREE.Group();
+    podGroup.position.set(side * 0.34, 0.88, 0.04);
+    podGroup.rotation.z = -side * 0.14; // adorable soulful inward tilt!
 
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 24), eyeGlass);
-    eye.position.set(side * 0.34, 0.0, 0.59);
-    head.add(eye);
+    const outerPod = new THREE.Mesh(new THREE.SphereGeometry(0.38, 28, 24), darkMetal);
+    outerPod.scale.set(1.08, 0.96, 0.86);
+    podGroup.add(outerPod);
 
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), eyeGlint);
-    glint.position.set(side * 0.34 - 0.07, 0.09, 0.78);
-    head.add(glint);
+    const whiteFace = new THREE.Mesh(new THREE.SphereGeometry(0.34, 28, 24), podWhiteMat);
+    whiteFace.scale.set(1.06, 0.93, 0.4);
+    whiteFace.position.z = 0.2;
+    podGroup.add(whiteFace);
 
-    // Side ear cups & antenna
-    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 24), amberMat);
-    ear.rotation.z = Math.PI / 2;
-    ear.position.set(side * 0.88, -0.02, 0);
-    head.add(ear);
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 24), eyeGlass);
+    lens.position.set(0, 0, 0.22);
+    podGroup.add(lens);
 
-    const earCap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.24, 20), slateMat);
-    earCap.rotation.z = Math.PI / 2;
-    earCap.position.set(side * 0.88, -0.02, 0);
-    head.add(earCap);
+    // Bright sky-blue iris ring
+    const iris = new THREE.Mesh(
+      new THREE.TorusGeometry(0.14, 0.025, 12, 28),
+      new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+    );
+    iris.position.set(0, 0, 0.41);
+    podGroup.add(iris);
 
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 10), darkMetal);
-    stalk.position.set(side * 0.88, 0.32, 0);
-    head.add(stalk);
+    // Big glossy specular eye glint
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeGlint);
+    glint.position.set(-0.06, 0.075, 0.415);
+    podGroup.add(glint);
 
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 16), amberMat);
-    tip.position.set(side * 0.88, 0.56, 0);
-    head.add(tip);
+    const glint2 = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), eyeGlint);
+    glint2.position.set(0.06, -0.05, 0.42);
+    podGroup.add(glint2);
+
+    head.add(podGroup);
   }
 
   return { root, head, leftArm, rightArm, chestCore };
@@ -661,22 +715,23 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     let rafId = 0;
     const clock = new THREE.Clock();
-    const curPos = new THREE.Vector3(0, 1.55, 7.2);
+    // Start FAR & WIDE showing the serene landscape & lonely tracked bot centered on its pedestal
+    const curPos = new THREE.Vector3(0, 4.6, 17.8);
     const curLook = new THREE.Vector3(0, 1.85, 0);
-    let curFov = 38;
+    let curFov = 42;
     let curRoll = 0;
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
 
-    // Cinema-grade spline camera tracks: smooth crane, orbit, over-the-shoulder, and wide constellation pullback
+    // Cinema-grade spline camera tracks: FAR establishing shot -> sweeping DOLLY-IN -> orbits -> grand pullback
     const camCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(0.0, 1.55, 7.2),   // 0: Hero low-angle establishing shot
-        new THREE.Vector3(-6.2, 2.35, 6.4),  // 1: Connect Website — sweeping left 3/4 orbit
-        new THREE.Vector3(-5.2, 3.95, 2.8),  // 2: Knowledge Base — elevated over-the-shoulder dolly
-        new THREE.Vector3(0.0, 4.65, 5.2),   // (mid-arc sky bridge over central bot)
-        new THREE.Vector3(5.6, 3.65, 3.4),   // 3: 3D Bot Studio — graceful right orbit
-        new THREE.Vector3(6.2, 2.1, 6.8),    // 4: One-Line Embed — dynamic low right angle
+        new THREE.Vector3(0.0, 4.6, 17.8),   // 0: Hero FAR wide establishing shot
+        new THREE.Vector3(-5.8, 2.3, 6.4),   // 1: Connect Website — dramatic dolly-in left 3/4 orbit
+        new THREE.Vector3(-4.9, 3.8, 2.9),   // 2: Knowledge Base — elevated over-the-shoulder dolly
+        new THREE.Vector3(0.0, 4.5, 5.2),    // (mid-arc sky bridge over central bot)
+        new THREE.Vector3(5.3, 3.55, 3.5),   // 3: 3D Bot Studio — graceful right orbit
+        new THREE.Vector3(6.0, 2.1, 6.8),    // 4: One-Line Embed — dynamic low right angle
         new THREE.Vector3(0.0, 4.35, 13.0),  // 5: Grand symmetrical pullback (all 4 features connected)
       ],
       false,
@@ -815,8 +870,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
           targetPos.y += Math.cos(t * 0.38) * 0.1 - pointerY * 0.24;
         }
 
-        // Dynamic dolly-FOV breathing across angles (tight heroic hero -> wide constellation reveal)
-        targetFov = 38 + Math.sin(splineU * Math.PI) * 3.5 + (splineU > 0.78 ? (splineU - 0.78) * 16 : 0);
+        // Dynamic dolly-FOV breathing across angles (wide establishing -> tight dolly-in -> constellation pullback)
+        targetFov = splineU < 0.2 ? 42 - splineU * 20 : 38 + Math.sin(splineU * Math.PI) * 3.5 + (splineU > 0.78 ? (splineU - 0.78) * 16 : 0);
 
         // Subtle banking roll into left/right sweeping orbits
         if (splineU > 0.08 && splineU < 0.46) {
