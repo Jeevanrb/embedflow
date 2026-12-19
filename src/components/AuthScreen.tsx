@@ -421,7 +421,7 @@ export function AuthScreen({
 
       {/* Left 6 columns: Brand Showcase */}
       <div className="relative z-10 lg:col-span-6 p-8 sm:p-12 lg:p-16 flex flex-col justify-between min-h-[240px] lg:min-h-screen">
-        <div>
+        <div key={`brand-title-${portalMode}-${view}`} className="tab-panel-enter">
           <p className="text-2xl sm:text-3xl font-bold tracking-tight text-white/95 leading-snug">
             {portalMode === 'admin' ? (
               <>
@@ -467,14 +467,20 @@ export function AuthScreen({
       </div>
 
       {/* Right 6 columns: Frosted Glass Authentication Panel */}
-      <main className="relative z-10 lg:col-span-6 backdrop-blur-2xl bg-slate-950/65 border-t lg:border-t-0 lg:border-l border-white/10 flex items-center justify-center p-6 sm:p-10 lg:p-14">
-        <div className="w-full max-w-md space-y-6">
-          {/* Client vs Admin Interface Switcher */}
+      <main className="relative z-10 lg:col-span-6 backdrop-blur-2xl bg-slate-950/65 border-t lg:border-t-0 lg:border-l border-white/10 flex flex-col items-center justify-start pt-8 sm:pt-12 lg:pt-16 pb-10 px-6 sm:px-10 lg:px-14">
+        <div className="w-full max-w-md min-h-[620px] flex flex-col">
+          {/* Client vs Admin Interface Switcher with smooth sliding indicator */}
           <div
-            className="flex p-1 bg-white/[0.06] border border-white/10 rounded-xl"
+            className="relative grid grid-cols-2 p-1 bg-white/[0.06] border border-white/10 rounded-xl shrink-0"
             role="tablist"
             aria-label="Interface selection"
           >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
+                portalMode === 'admin' ? 'translate-x-full' : 'translate-x-0'
+              }`}
+            />
             <button
               type="button"
               role="tab"
@@ -484,8 +490,8 @@ export function AuthScreen({
                 setError(null);
                 setInfo(null);
               }}
-              className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                portalMode === 'client' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-300 hover:text-white'
+              className={`relative z-10 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                portalMode === 'client' ? 'text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -500,8 +506,8 @@ export function AuthScreen({
                 setError(null);
                 setInfo(null);
               }}
-              className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                portalMode === 'admin' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-300 hover:text-white'
+              className={`relative z-10 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                portalMode === 'admin' ? 'text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -509,6 +515,10 @@ export function AuthScreen({
             </button>
           </div>
 
+          <div
+            key={`${portalMode}-${portalMode === 'admin' ? 'admin' : view}`}
+            className="mt-6 flex-1 flex flex-col tab-panel-enter"
+          >
           {portalMode === 'admin' ? (
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">Admin Login</h1>
@@ -964,6 +974,7 @@ export function AuthScreen({
               </p>
             </div>
           )}
+          </div>
         </div>
       </main>
     </div>
