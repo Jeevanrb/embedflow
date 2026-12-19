@@ -91,98 +91,68 @@ export function AiBurstTransition({
       badgeRef.current.style.transform = 'scale(1)';
     }
 
-    const durationMs = 880;
-    const start = performance.now();
+    const durationMs = 760;
+    let start = 0;
 
-    const tick = (now: number) => {
+    // Defer start by one animation frame so initial dashboard mount/layout
+    // never steals the opening frames of the transition.
+    rafId = requestAnimationFrame(() => {
       if (finished) return;
-      const elapsed = now - start;
-      const t = Math.min(elapsed / durationMs, 1);
-      const cx = w / 2;
-      const cy = h / 2;
-      const maxRadius = Math.hypot(cx, cy) * 1.15;
+      start = performance.now();
 
-      ctx.clearRect(0, 0, w, h);
+      const tick = (now: number) => {
+        if (finished) return;
+        const elapsed = Math.max(0, now - start);
+        const t = Math.min(elapsed / durationMs, 1);
+        const cx = w / 2;
+        const cy = h / 2;
+        const maxRadius = Math.hypot(cx, cy) * 1.1;
 
-      // Phase 1 (0..0.34): Smooth convergence & charge
-      // Phase 2 (0.34..1): Crisp radial burst & workspace reveal
-      const burstStart = 0.34;
+        ctx.clearRect(0, 0, w, h);
 
-      if (t < burstStart) {
-        const charge = t / burstStart;
-        const easeCharge = 1 - Math.pow(1 - charge, 3);
+        // Smooth single continuous curve (no double ring, no multi-stage jump)
+        const easeOut = 1 - Math.pow(1 - t, 3.2);
+        const easeFade = t < 0.28 ? 0 : Math.pow((t - 0.28) / 0.72, 1.5);
 
-        const coreGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 175 * easeCharge + 24);
-        coreGrad.addColorStop(0, 'rgba(255,255,255,0.45)');
-        coreGrad.addColorStop(0.35, 'rgba(56,189,248,0.28)');
-        coreGrad.addColorStop(1, 'rgba(7,11,20,0)');
-        ctx.fillStyle = coreGrad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 195, 0, Math.PI * 2);
-        ctx.fill();
-
-        for (let idx = 0; idx < particles.length; idx++) {
-          const p = particles[idx];
-          const r = (1 - easeCharge) * (150 + (idx % 5) * 26) + 26;
-          const a = p.angle + easeCharge * 1.05;
-          const px = cx + Math.cos(a) * r;
-          const py = cy + Math.sin(a) * r;
-
-          ctx.fillStyle = p.hue;
-          ctx.globalAlpha = 0.35 + easeCharge * 0.65;
-          ctx.beginPath();
-          ctx.arc(px, py, p.size, 0, Math.PI * 2);
-          ctx.fill();
-
-          if (idx % 4 === 0) {
-            ctx.strokeStyle = 'rgba(96, 165, 250, 0.22)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(px, py);
-            ctx.stroke();
-          }
-        }
-        ctx.globalAlpha = 1;
-      } else {
-        const b = (t - burstStart) / (1 - burstStart);
-        const easeOut = 1 - Math.pow(1 - b, 3.5);
-
-        if (overlayRef.current && b > 0.25) {
+        if (overlayRef.current && t > 0.35) {
           overlayRef.current.style.pointerEvents = 'none';
         }
 
-        // Expanding shockwave ring
-        const ringR = easeOut * maxRadius;
-        ctx.strokeStyle = `rgba(147, 197, 253, ${Math.max(0, 0.72 * (1 - b))})`;
-        ctx.lineWidth = 2.4 * (1 - b) + 0.5;
+        // Soft central glow that blooms once and dissolves
+        const glowAlpha = Math.max(0, 0.38 * (1 - t));
+        const glowR = 90 + easeOut * (maxRadius * 0.52);
+        const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
+        coreGrad.addColorStop(0, `rgba(255,255,255,${glowAlpha})`);
+        coreGrad.addColorStop(0.35, `rgba(56,189,248,${glowAlpha * 0.75})`);
+        coreGrad.addColorStop(1, 'rgba(7,11,20,0)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Single clean expanding shockwave ring
+        const ringR = 24 + easeOut * maxRadius;
+        ctx.strokeStyle = `rgba(147, 197, 253, ${Math.max(0, 0.65 * (1 - t))})`;
+        ctx.lineWidth = Math.max(0.5, 2.2 * (1 - t));
         ctx.beginPath();
         ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Secondary inner ring
-        const innerR = easeOut * maxRadius * 0.65;
-        ctx.strokeStyle = `rgba(255, 255, 255, ${Math.max(0, 0.45 * (1 - b))})`;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Bursting AI filaments & particles
+        // Single outward stream of fine AI particles
         for (let i = 0; i < particles.length; i++) {
           const p = particles[i];
-          const dist = easeOut * maxRadius * p.speed;
+          const dist = 22 + easeOut * maxRadius * p.speed;
           const cos = Math.cos(p.angle);
           const sin = Math.sin(p.angle);
           const px = cx + cos * dist;
           const py = cy + sin * dist;
-          const trailStart = Math.max(0, dist - p.trail * (1 - b * 0.5));
-          const tx = cx + cos * trailStart;
-          const ty = cy + sin * trailStart;
+          const tailLen = p.trail * (1 - t * 0.45);
+          const tx = cx + cos * Math.max(16, dist - tailLen);
+          const ty = cy + sin * Math.max(16, dist - tailLen);
 
           ctx.strokeStyle = p.hue;
-          ctx.globalAlpha = Math.max(0, 1 - b * 1.05);
-          ctx.lineWidth = p.size * 0.85;
+          ctx.globalAlpha = Math.max(0, (1 - t) * 0.9);
+          ctx.lineWidth = Math.max(0.6, p.size * 0.75);
           ctx.beginPath();
           ctx.moveTo(tx, ty);
           ctx.lineTo(px, py);
@@ -190,28 +160,28 @@ export function AiBurstTransition({
 
           ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          ctx.arc(px, py, p.size * 0.65, 0, Math.PI * 2);
+          ctx.arc(px, py, p.size * 0.55, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.globalAlpha = 1;
 
         if (badgeRef.current) {
-          badgeRef.current.style.opacity = String(Math.max(0, 1 - b * 2.1));
-          badgeRef.current.style.transform = `scale(${1 + easeOut * 0.35})`;
+          badgeRef.current.style.opacity = String(Math.max(0, 1 - easeFade * 1.45));
+          badgeRef.current.style.transform = `translate3d(0, ${-easeOut * 8}px, 0) scale(${1 + easeOut * 0.14})`;
         }
         if (overlayRef.current) {
-          overlayRef.current.style.opacity = String(Math.max(0, 1 - Math.pow(b, 1.65)));
+          overlayRef.current.style.opacity = String(Math.max(0, 1 - easeFade));
         }
-      }
 
-      if (t < 1) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        finishOnce();
-      }
-    };
+        if (t < 1) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          finishOnce();
+        }
+      };
 
-    rafId = requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tick);
+    });
 
     return () => {
       cancelAnimationFrame(rafId);
