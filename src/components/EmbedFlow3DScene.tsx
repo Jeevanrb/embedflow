@@ -38,10 +38,10 @@ function createIrisTexture(): THREE.CanvasTexture {
 
   const grad = ctx.createRadialGradient(c, c, size * 0.14, c, c, size * 0.44);
   grad.addColorStop(0, '#020617');
-  grad.addColorStop(0.28, '#0c4a6e');
-  grad.addColorStop(0.55, '#0284c7');
-  grad.addColorStop(0.76, '#38bdf8');
-  grad.addColorStop(0.88, '#075985');
+  grad.addColorStop(0.24, '#0369a1');
+  grad.addColorStop(0.52, '#00b4ff');
+  grad.addColorStop(0.76, '#38e8ff');
+  grad.addColorStop(0.9, '#0284c7');
   grad.addColorStop(1, '#020617');
   ctx.fillStyle = grad;
   ctx.beginPath();
@@ -145,23 +145,23 @@ function createCentralBot(): {
 } {
   const root = new THREE.Group();
 
-  const yellowTex = createWeatheredMetalTexture('#e5ad1a', 0.42);
-  const eyeFaceTex = createWeatheredMetalTexture('#ebeef2', 0.26);
+  const yellowTex = createWeatheredMetalTexture('#ffbf1a', 0.24);
+  const eyeFaceTex = createWeatheredMetalTexture('#f8fafc', 0.14);
   const irisTex = createIrisTexture();
 
   const yellowMat = new THREE.MeshPhysicalMaterial({
     map: yellowTex,
-    roughness: 0.28,
-    metalness: 0.42,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.18,
+    roughness: 0.2,
+    metalness: 0.36,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.1,
   });
   const warmYellowMat = new THREE.MeshPhysicalMaterial({
-    color: '#facc15',
-    roughness: 0.24,
-    metalness: 0.38,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
+    color: '#fde047',
+    roughness: 0.18,
+    metalness: 0.32,
+    clearcoat: 0.96,
+    clearcoatRoughness: 0.08,
   });
   const treadMat = new THREE.MeshStandardMaterial({
     color: '#22272f',
@@ -466,12 +466,12 @@ function createConnectInfinityNode(): { group: THREE.Group; comet: THREE.Mesh; c
   group.add(ringBorder);
 
   const loop = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 80, 0.075, 12, true),
+    new THREE.TubeGeometry(curve, 80, 0.08, 12, true),
     new THREE.MeshPhysicalMaterial({
-      color: '#e0f2fe',
-      emissive: '#6366f1',
-      emissiveIntensity: 0.9,
-      roughness: 0.1,
+      color: '#ffffff',
+      emissive: '#818cf8',
+      emissiveIntensity: 1.45,
+      roughness: 0.08,
       metalness: 0.2,
     }),
   );
@@ -505,10 +505,10 @@ function createKnowledgeHubNode(): { group: THREE.Group; globe: THREE.Mesh } {
   group.add(rim);
 
   const neonCyan = new THREE.MeshStandardMaterial({
-    color: '#bae6fd',
-    emissive: '#0284c7',
-    emissiveIntensity: 0.95,
-    roughness: 0.15,
+    color: '#e0f7ff',
+    emissive: '#00c8ff',
+    emissiveIntensity: 1.35,
+    roughness: 0.12,
   });
 
   // Central hub bar
@@ -568,10 +568,10 @@ function createWavingStudioBotNode(): { group: THREE.Group; waveArm: THREE.Group
     clearcoat: 1,
   });
   const cyanMat = new THREE.MeshStandardMaterial({
-    color: '#67e8f9',
-    emissive: '#06b6d4',
-    emissiveIntensity: 0.7,
-    roughness: 0.2,
+    color: '#7ef3ff',
+    emissive: '#00d4ff',
+    emissiveIntensity: 1.05,
+    roughness: 0.15,
   });
   const visorMat = new THREE.MeshPhysicalMaterial({
     color: '#0f172a',
@@ -742,12 +742,12 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.28;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#dfe6fc');
-    scene.fog = new THREE.FogExp2('#d3dcf9', 0.022);
+    scene.background = new THREE.Color('#e8eeff');
+    scene.fog = new THREE.FogExp2('#dde6ff', 0.02);
 
     // Real studio environment reflections so all metals, clearcoat panels & glass eyes genuinely SHINE
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -758,15 +758,19 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
     camera.position.set(0, 2.25, 9.4);
 
-    // Soft studio lighting
-    scene.add(new THREE.HemisphereLight('#ffffff', '#7e93e2', 1.5));
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.9);
+    // Vivid OLED-bright studio lighting
+    scene.add(new THREE.HemisphereLight('#ffffff', '#8fa6ff', 1.85));
+    const keyLight = new THREE.DirectionalLight('#fffef8', 2.35);
     keyLight.position.set(6, 12, 10);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#93b4ff', 1.35);
+    const rimLight = new THREE.DirectionalLight('#a5b4fc', 1.65);
     rimLight.position.set(-10, 7, -8);
     scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight('#e0f2fe', 0.95);
+    fillLight.position.set(-6, 4, 12);
+    scene.add(fillLight);
 
     // Undulating Satin Periwinkle Mountains
     const hillGeo = new THREE.PlaneGeometry(120, 62, 84, 48);
@@ -907,10 +911,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     // 4 smooth 3D lines connecting the BOTTOM of the central bot to each feature object
     // Drawn progressively as each scroll stage completes!
     const lineMat = new THREE.MeshPhysicalMaterial({
-      color: '#4f6ef7',
-      emissive: '#3b5bdb',
-      emissiveIntensity: 0.45,
-      roughness: 0.2,
+      color: '#6366f1',
+      emissive: '#4f46e5',
+      emissiveIntensity: 0.92,
+      roughness: 0.12,
+      clearcoat: 0.9,
     });
     const connectorMeshes: THREE.Mesh[] = [];
     const totalIndicesList: number[] = [];
@@ -1164,11 +1169,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       let targetFov = 40;
       let targetRoll = 0;
 
-      // Eye-dive progress (0 before p=0.86, ramps swiftly 0 -> 1 across p=0.86..0.99)
-      const diveT = authModeRef.current ? 0 : smoothstep(0.86, 0.99, p);
+      // Eye-dive progress (0 before p=0.85, silky ease 0 -> 1 across p=0.85..0.99)
+      const diveT = authModeRef.current ? 0 : smoothstep(0.85, 0.99, p);
       const windIntensity = authModeRef.current
         ? 0
-        : Math.sin(diveT * Math.PI); // peaks sharply right in the middle of the rush!
+        : Math.sin(diveT * Math.PI); // peaks smoothly in the middle of the rush!
 
       if (authModeRef.current) {
         // Serene slow cinema orbit behind the frosted login popup
@@ -1178,24 +1183,24 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetLook.set(0, 1.9, -1.2);
         targetFov = 42;
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.012;
-      } else if (p > 0.86) {
-        // Calm, silky cinematic optical glide straight into the bot's glowing binocular eyes
-        const accel = diveT * diveT * (3 - 2 * diveT);
+      } else if (p > 0.85) {
+        // Ultra-smooth cinematic optical glide straight into the bot's glowing blue eyes
+        const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10); // smootherstep quintic curve!
         targetPos.set(
           lerp(0, 0.0, accel),
           lerp(4.35, 3.16, accel),
-          lerp(13.0, 1.45, accel),
+          lerp(13.0, 1.55, accel),
         );
         targetLook.set(0, lerp(1.85, 3.16, accel), 0.12);
-        // Gentle optical lens zoom instead of aggressive warp
-        targetFov = 42 + windIntensity * 12;
-        targetRoll = prefersReduced ? 0 : windIntensity * 0.025;
+        // Gentle optical lens zoom
+        targetFov = 42 + windIntensity * 11;
+        targetRoll = prefersReduced ? 0 : windIntensity * 0.018;
         // Center bot's head straight at viewer gracefully
-        bot.root.rotation.y += (0 - bot.root.rotation.y) * 0.12;
-        bot.head.rotation.y += (0 - bot.head.rotation.y) * 0.12;
-        bot.head.rotation.x += (0 - bot.head.rotation.x) * 0.12;
+        bot.root.rotation.y += (0 - bot.root.rotation.y) * 0.14;
+        bot.head.rotation.y += (0 - bot.head.rotation.y) * 0.14;
+        bot.head.rotation.x += (0 - bot.head.rotation.x) * 0.14;
       } else {
-        const splineU = clamp(p / 0.86, 0, 1);
+        const splineU = clamp(p / 0.85, 0, 1);
         camCurve.getPointAt(splineU, targetPos);
         lookCurve.getPointAt(splineU, targetLook);
 
@@ -1237,7 +1242,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       flareMat.opacity = authModeRef.current ? 0 : clamp((diveT - 0.74) / 0.26, 0, 1) * 0.88;
       eyeFlare.scale.setScalar(1 + diveT * 3.2);
 
-      const ease = prefersReduced ? 1 : 0.048;
+      const ease = prefersReduced ? 1 : 0.068;
       curPos.lerp(targetPos, ease);
       curLook.lerp(targetLook, ease);
       curFov += (targetFov - curFov) * ease;

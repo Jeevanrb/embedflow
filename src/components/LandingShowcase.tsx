@@ -81,7 +81,7 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
         setActiveIndex(4);
       }
 
-      if (p >= 0.985 && !triggeredLoginRef.current) {
+      if (p >= 0.975 && !triggeredLoginRef.current) {
         triggeredLoginRef.current = true;
         onEnterAuth('client');
       }
