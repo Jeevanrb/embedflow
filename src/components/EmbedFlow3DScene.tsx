@@ -661,10 +661,43 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     let rafId = 0;
     const clock = new THREE.Clock();
-    const curPos = new THREE.Vector3(0, 2.25, 9.4);
-    const curLook = new THREE.Vector3(0, 1.8, 0);
+    const curPos = new THREE.Vector3(0, 1.55, 7.2);
+    const curLook = new THREE.Vector3(0, 1.85, 0);
+    let curFov = 38;
+    let curRoll = 0;
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
+
+    // Cinema-grade spline camera tracks: smooth crane, orbit, over-the-shoulder, and wide constellation pullback
+    const camCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0.0, 1.55, 7.2),   // 0: Hero low-angle establishing shot
+        new THREE.Vector3(-6.2, 2.35, 6.4),  // 1: Connect Website — sweeping left 3/4 orbit
+        new THREE.Vector3(-5.2, 3.95, 2.8),  // 2: Knowledge Base — elevated over-the-shoulder dolly
+        new THREE.Vector3(0.0, 4.65, 5.2),   // (mid-arc sky bridge over central bot)
+        new THREE.Vector3(5.6, 3.65, 3.4),   // 3: 3D Bot Studio — graceful right orbit
+        new THREE.Vector3(6.2, 2.1, 6.8),    // 4: One-Line Embed — dynamic low right angle
+        new THREE.Vector3(0.0, 4.35, 13.0),  // 5: Grand symmetrical pullback (all 4 features connected)
+      ],
+      false,
+      'centripetal',
+      0.5,
+    );
+
+    const lookCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0.0, 1.85, 0.0),    // 0: Bot's eyes
+        new THREE.Vector3(-2.4, 2.0, -0.45),  // 1: Bot pointing arm -> Infinity Loop
+        new THREE.Vector3(-1.6, 2.5, -2.5),   // 2: Knowledge Base Network Hub
+        new THREE.Vector3(0.0, 1.9, -1.6),    // (mid-arc bridge)
+        new THREE.Vector3(1.8, 2.55, -2.5),   // 3: Waving Studio Bot
+        new THREE.Vector3(2.55, 1.95, -0.45), // 4: One-Line Embed < / > node
+        new THREE.Vector3(0.0, 1.85, -1.2),   // 5: Full constellation center
+      ],
+      false,
+      'centripetal',
+      0.5,
+    );
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
@@ -672,23 +705,23 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       const p = clamp(progressRef.current, 0, 1);
 
       // Reveal windows for the 4 features (each appears smoothly on its scroll)
-      // 0.00..0.14 = Hero (Bot ONLY, no features, no lines)
-      // 0.14..0.34 = Scroll 1: Connect Website + line 1
-      // 0.34..0.54 = Scroll 2: Knowledge Base + line 2
-      // 0.54..0.74 = Scroll 3: 3D Bot Studio + line 3
-      // 0.74..0.92 = Scroll 4: One-Line Embed + line 4 (all 4 arranged around central bot!)
+      // 0.00..0.12 = Hero (Bot ONLY, no features, no lines)
+      // 0.12..0.32 = Scroll 1: Connect Website + line 1
+      // 0.32..0.52 = Scroll 2: Knowledge Base + line 2
+      // 0.52..0.72 = Scroll 3: 3D Bot Studio + line 3
+      // 0.72..0.92 = Scroll 4: One-Line Embed + line 4 (all 4 arranged around central bot!)
       // 0.92..1.00 = Scroll 5: Login / Register frosted popup
       const reveals = [
-        smoothstep(0.12, 0.22, p),
-        smoothstep(0.32, 0.42, p),
-        smoothstep(0.52, 0.62, p),
-        smoothstep(0.72, 0.82, p),
+        smoothstep(0.11, 0.21, p),
+        smoothstep(0.31, 0.41, p),
+        smoothstep(0.51, 0.61, p),
+        smoothstep(0.71, 0.81, p),
       ];
       const lineDraws = [
-        smoothstep(0.18, 0.31, p),
-        smoothstep(0.38, 0.51, p),
-        smoothstep(0.58, 0.71, p),
-        smoothstep(0.78, 0.9, p),
+        smoothstep(0.17, 0.3, p),
+        smoothstep(0.37, 0.5, p),
+        smoothstep(0.57, 0.7, p),
+        smoothstep(0.77, 0.89, p),
       ];
 
       // Update each feature object visibility, scale, gentle hover, and progressive line draw
@@ -759,26 +792,53 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       bot.rightArm.rotation.z += (targetRightArmZ - bot.rightArm.rotation.z) * 0.09;
       bot.rightArm.rotation.x += (targetRightArmX - bot.rightArm.rotation.x) * 0.09;
 
-      // Camera pulls smoothly back as features appear so ALL 4 + central bot frame beautifully!
-      if (authModeRef.current || p >= 0.92) {
-        targetPos.set(pointerX * 0.4, 2.7 - pointerY * 0.2, 12.6);
+      // Cinematic spline camera movement + subtle FOV breathing + banking roll + micro-drift
+      let targetFov = 40;
+      let targetRoll = 0;
+
+      if (authModeRef.current || p >= 0.93) {
+        // Serene slow cinema orbit behind the frosted login popup
+        const driftX = prefersReduced ? 0 : Math.sin(t * 0.22) * 1.35;
+        const driftY = prefersReduced ? 0 : Math.cos(t * 0.18) * 0.22;
+        targetPos.set(driftX + pointerX * 0.45, 3.55 + driftY - pointerY * 0.18, 13.6);
         targetLook.set(0, 1.9, -1.2);
-      } else if (p >= 0.72) {
-        targetPos.set(pointerX * 0.45, 2.6 - pointerY * 0.2, 12.4);
-        targetLook.set(0, 1.9, -1.0);
-      } else if (p >= 0.12) {
-        targetPos.set(pointerX * 0.45, 2.45 - pointerY * 0.2, 11.4);
-        targetLook.set(0, 1.85, -0.8);
+        targetFov = 42;
+        targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.012;
       } else {
-        targetPos.set(pointerX * 0.5, 2.15 - pointerY * 0.2, 8.6);
-        targetLook.set(0, 1.75, 0);
+        const splineU = clamp(p / 0.93, 0, 1);
+        camCurve.getPointAt(splineU, targetPos);
+        lookCurve.getPointAt(splineU, targetLook);
+
+        // Tactile micro-breathing & pointer parallax
+        if (!prefersReduced) {
+          targetPos.x += Math.sin(t * 0.45) * 0.16 + pointerX * 0.55;
+          targetPos.y += Math.cos(t * 0.38) * 0.1 - pointerY * 0.24;
+        }
+
+        // Dynamic dolly-FOV breathing across angles (tight heroic hero -> wide constellation reveal)
+        targetFov = 38 + Math.sin(splineU * Math.PI) * 3.5 + (splineU > 0.78 ? (splineU - 0.78) * 16 : 0);
+
+        // Subtle banking roll into left/right sweeping orbits
+        if (splineU > 0.08 && splineU < 0.46) {
+          targetRoll = -0.028 * Math.sin(((splineU - 0.08) / 0.38) * Math.PI);
+        } else if (splineU >= 0.5 && splineU < 0.88) {
+          targetRoll = 0.028 * Math.sin(((splineU - 0.5) / 0.38) * Math.PI);
+        }
       }
 
-      const ease = prefersReduced ? 1 : 0.065;
+      const ease = prefersReduced ? 1 : 0.055;
       curPos.lerp(targetPos, ease);
       curLook.lerp(targetLook, ease);
+      curFov += (targetFov - curFov) * ease;
+      curRoll += (targetRoll - curRoll) * ease;
+
       camera.position.copy(curPos);
       camera.lookAt(curLook);
+      camera.rotateZ(curRoll);
+      if (Math.abs(camera.fov - curFov) > 0.02) {
+        camera.fov = curFov;
+        camera.updateProjectionMatrix();
+      }
 
       renderer.render(scene, camera);
     };
