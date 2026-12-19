@@ -22,6 +22,28 @@ export function createSecureBotApp(db: DatabaseClient): Express {
   app.use(securityHeadersMiddleware);
   app.use(express.json({ limit: '2mb' }));
 
+  // Allow configured frontend origin (e.g. Netlify SPA) to call authenticated dashboard APIs
+  const allowedFrontendOrigins = (process.env.FRONTEND_ORIGIN || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/$/, '').toLowerCase())
+    .filter(Boolean);
+  if (allowedFrontendOrigins.length > 0) {
+    app.use('/api', (req, res, next) => {
+      const origin = req.headers.origin?.trim().replace(/\/$/, '').toLowerCase();
+      if (origin && allowedFrontendOrigins.includes(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', req.headers.origin!);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Owner-Api-Key');
+        if (req.method === 'OPTIONS') {
+          res.status(204).end();
+          return;
+        }
+      }
+      next();
+    });
+  }
+
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',

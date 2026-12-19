@@ -14,6 +14,8 @@ import type {
   WebsiteItem,
 } from './types';
 
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').trim().replace(/\/$/, '');
+
 // Keep session token strictly in memory (never localStorage or sessionStorage)
 let inMemoryToken: string | null = null;
 
@@ -34,7 +36,8 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(url, {
+  const targetUrl = /^https?:\/\//i.test(url) ? url : `${API_BASE}${url}`;
+  const res = await fetch(targetUrl, {
     ...init,
     headers,
   });

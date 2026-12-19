@@ -28,3 +28,5 @@ services:
         sync: false
       - key: VITE_PRODUCTION_APP_URL
         sync: false
+      - key: FRONTEND_ORIGIN
+        value: https://embedflow-studio.netlify.app
