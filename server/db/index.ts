@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
 import { Pool } from 'pg';
 import { SCHEMA_STATEMENTS } from './schema';
 
@@ -59,6 +58,7 @@ export async function createDatabaseClient(options?: {
     fs.mkdirSync(path.dirname(sqlitePath), { recursive: true });
   }
 
+  const { default: Database } = await import('better-sqlite3');
   const sqlite = new Database(sqlitePath);
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('foreign_keys = ON');

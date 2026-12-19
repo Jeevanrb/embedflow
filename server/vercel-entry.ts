@@ -25,6 +25,13 @@ function getApp(): Promise<Express> {
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
-  const app = await getApp();
-  return app(req as Parameters<Express>[0], res as Parameters<Express>[1]);
+  try {
+    const app = await getApp();
+    return app(req as Parameters<Express>[0], res as Parameters<Express>[1]);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Server initialization error';
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error: message }));
+  }
 }

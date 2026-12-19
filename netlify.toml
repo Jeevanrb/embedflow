@@ -3,8 +3,8 @@
   publish = "dist"
 
 [build.environment]
-  VITE_API_BASE_URL = "https://embedflow.onrender.com"
-  VITE_PRODUCTION_APP_URL = "https://embedflow.onrender.com"
+  VITE_API_BASE_URL = "https://embedflow-nine.vercel.app"
+  VITE_PRODUCTION_APP_URL = "https://embedflow-nine.vercel.app"
 
 [[redirects]]
   from = "/*"
