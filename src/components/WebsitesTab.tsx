@@ -252,7 +252,7 @@ export function WebsitesTab({
                     <strong className="font-semibold text-slate-900 block mb-0.5">
                       Website Access Permission
                     </strong>
-                    I authorize SecureBot to access and index this website URL.
+                    I authorize EmbedFlow to access and index this website URL.
                   </span>
                 </label>
               </div>

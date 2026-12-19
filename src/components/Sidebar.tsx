@@ -50,7 +50,7 @@ export function Sidebar({
           <div className="w-7 h-7 rounded-lg bg-white text-[#05060A] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
           </div>
-          <span className="text-base font-semibold tracking-tight whitespace-nowrap">SecureBot</span>
+          <span className="text-base font-semibold tracking-tight whitespace-nowrap">EmbedFlow</span>
           <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/[0.08] text-sky-300 border border-white/10">
             Client
           </span>

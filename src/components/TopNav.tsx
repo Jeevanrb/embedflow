@@ -76,7 +76,7 @@ export function TopNav({
               <span className="w-2 h-2 rounded-full bg-gradient-to-tr from-indigo-600 via-purple-500 to-amber-400" />
             </span>
             <span className="text-sm sm:text-base font-semibold tracking-tight text-slate-900 whitespace-nowrap">
-              SecureBot
+              EmbedFlow
             </span>
             <span
               className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${

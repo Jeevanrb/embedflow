@@ -441,7 +441,7 @@ export function AuthScreen({
             <div className="w-12 h-12 rounded-2xl bg-white text-slate-950 flex items-center justify-center shadow-lg shadow-blue-950/50">
               <ShieldCheck className="w-7 h-7" aria-hidden="true" />
             </div>
-            <span className="text-4xl sm:text-5xl font-bold tracking-tight text-white">SecureBot</span>
+            <span className="text-4xl sm:text-5xl font-bold tracking-tight text-white">EmbedFlow</span>
           </div>
 
           <p className="mt-5 text-sm sm:text-base text-slate-200/90 leading-relaxed">
@@ -452,7 +452,7 @@ export function AuthScreen({
         </div>
 
         <div className="hidden lg:flex items-center justify-between text-xs text-slate-400/80">
-          <span>SecureBot Multi-Tenant Chatbot Platform</span>
+          <span>EmbedFlow Multi-Tenant Chatbot Platform</span>
           <span>{isSupabaseConfigured ? 'Supabase Auth Active' : 'Local Auth Mode'}</span>
         </div>
       </div>

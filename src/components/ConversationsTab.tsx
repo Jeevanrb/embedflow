@@ -199,7 +199,7 @@ export function ConversationsTab({ website }: ConversationsTabProps) {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
                         <span className={`font-semibold ${isUser || msg.securityDecision === 'block' ? 'text-slate-900' : 'text-slate-200'}`}>
-                          {isUser ? 'Website Visitor' : 'SecureBot Assistant'}
+                          {isUser ? 'Website Visitor' : 'EmbedFlow Assistant'}
                         </span>
                         <div className={`flex items-center gap-2 font-mono tabular-nums ${isUser || msg.securityDecision === 'block' ? 'text-slate-500' : 'text-slate-400'}`}>
                           {msg.securityDecision && (

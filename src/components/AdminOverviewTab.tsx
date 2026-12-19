@@ -105,7 +105,7 @@ export function AdminOverviewTab({
       const res = await sendEmbedCodeEmail({
         websiteId: client.website.id,
         recipientEmail: client.owner.email,
-        subject: `Your SecureBot Chatbot Integration Code for ${client.website.name}`,
+        subject: `Your EmbedFlow Chatbot Integration Code for ${client.website.name}`,
         message: `Your chatbot for ${client.website.name} (${client.website.url}) is ready for integration.`,
         embedSnippet: snippet,
         clientName: client.owner.name,

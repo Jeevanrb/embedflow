@@ -33,9 +33,9 @@ export function AdminWidgetTab({ clients, selectedWebsiteId, onSelectWebsite }: 
   useEffect(() => {
     if (!selectedClient) return;
     setRecipientEmail(selectedClient.owner.email);
-    setSubject(`Your SecureBot Chatbot Integration Code for ${selectedClient.website.name}`);
+    setSubject(`Your EmbedFlow Chatbot Integration Code for ${selectedClient.website.name}`);
     setMessage(
-      `Hello ${selectedClient.owner.name},\n\nYour chatbot for ${selectedClient.website.name} (${selectedClient.website.url}) is ready. Paste this snippet before </body>:\n\n${snippet}\n\nBest regards,\nSecureBot Team`,
+      `Hello ${selectedClient.owner.name},\n\nYour chatbot for ${selectedClient.website.name} (${selectedClient.website.url}) is ready. Paste this snippet before </body>:\n\n${snippet}\n\nBest regards,\nEmbedFlow Team`,
     );
     setEmailError(null);
     setEmailResult(null);
