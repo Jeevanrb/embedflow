@@ -62,9 +62,9 @@ export function TopNav({
 
   return (
     <header className="sticky top-0 z-50 px-3 sm:px-6 pt-3 sm:pt-4 pointer-events-none">
-      <div className="pointer-events-auto max-w-[1200px] mx-auto rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/80 shadow-[0_14px_42px_rgba(7,6,20,0.18)] px-3.5 sm:px-5 h-14 flex items-center justify-between gap-3">
+      <div className="pointer-events-auto max-w-[1360px] mx-auto rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/80 shadow-[0_14px_42px_rgba(7,6,20,0.18)] px-3.5 sm:px-5 h-14 flex items-center justify-between gap-4 overflow-hidden">
         {/* Left: Brand Ring + Wordmark + Website Switcher */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 shrink">
           <div className="flex items-center gap-2 shrink-0">
             <span
               aria-hidden="true"
@@ -79,7 +79,7 @@ export function TopNav({
               EmbedFlow
             </span>
             <span
-              className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+              className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${
                 mode === 'admin'
                   ? 'bg-amber-100 text-amber-800'
                   : 'bg-indigo-50 text-indigo-700'
@@ -90,12 +90,12 @@ export function TopNav({
           </div>
 
           {mode === 'client' && websites.length > 0 && onSelectWebsite && (
-            <div className="hidden xl:flex items-center pl-2 border-l border-slate-200">
+            <div className="hidden 2xl:flex items-center pl-2.5 border-l border-slate-200 min-w-0">
               <select
                 aria-label="Active Website"
                 value={activeWebsiteId ?? ''}
                 onChange={(e) => onSelectWebsite(e.target.value)}
-                className="h-8 px-2 rounded-lg bg-slate-100/80 border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="h-8 max-w-[160px] truncate px-2 rounded-lg bg-slate-100/80 border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               >
                 {websites.map((site) => (
                   <option key={site.id} value={site.id}>
@@ -108,7 +108,7 @@ export function TopNav({
         </div>
 
         {/* Center: Clean Horizontal Navigation Tabs (Desktop) */}
-        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1">
+        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 shrink-0">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

@@ -20,7 +20,19 @@ export function PrismCanvas({ direction = 'down' }: PrismCanvasProps) {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let isVisible = true;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = entries[0]?.isIntersecting ?? true;
+            },
+            { threshold: 0 },
+          )
+        : null;
+    observer?.observe(canvas);
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -40,6 +52,10 @@ export function PrismCanvas({ direction = 'down' }: PrismCanvasProps) {
     const start = performance.now();
 
     const render = (now: number) => {
+      if (!isVisible || document.hidden) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
       const t = prefersReduced ? 0 : (now - start) * 0.001;
       const rect = canvas.getBoundingClientRect();
       const w = rect.width;
@@ -124,6 +140,7 @@ export function PrismCanvas({ direction = 'down' }: PrismCanvasProps) {
 
     return () => {
       cancelAnimationFrame(rafId);
+      observer?.disconnect();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
     };

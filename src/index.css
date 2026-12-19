@@ -77,18 +77,16 @@
 @keyframes tabPanelEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.992);
-    filter: blur(4px);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0px);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .tab-panel-enter {
-  animation: tabPanelEnter 0.45s var(--ease) both;
+  animation: tabPanelEnter 0.34s var(--ease) both;
 }
 
 @keyframes slowSpin {

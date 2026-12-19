@@ -15,7 +15,19 @@ export function RibbonWaveCanvas() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let isVisible = true;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = entries[0]?.isIntersecting ?? true;
+            },
+            { threshold: 0 },
+          )
+        : null;
+    observer?.observe(canvas);
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -29,6 +41,10 @@ export function RibbonWaveCanvas() {
     const start = performance.now();
 
     const render = (now: number) => {
+      if (!isVisible || document.hidden) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
       const t = prefersReduced ? 0 : (now - start) * 0.001;
       const scrollPhase = typeof window !== 'undefined' ? window.scrollY * 0.0022 : 0;
 
@@ -76,6 +92,7 @@ export function RibbonWaveCanvas() {
 
     return () => {
       cancelAnimationFrame(rafId);
+      observer?.disconnect();
       window.removeEventListener('resize', resize);
     };
   }, []);

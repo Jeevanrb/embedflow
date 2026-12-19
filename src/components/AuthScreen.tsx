@@ -141,10 +141,15 @@ export function AuthScreen({
     setLoading(true);
     try {
       if (isSupabaseConfigured && supabase) {
+        const redirectBase =
+          typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
+            ? window.location.origin
+            : 'https://embedflow-studio.netlify.app';
         const { data, error: sbError } = await supabase.auth.signUp({
           email: trimmedEmail,
           password,
           options: {
+            emailRedirectTo: redirectBase,
             data: {
               full_name: name.trim(),
               contact_details: contactDetails.trim(),
@@ -288,8 +293,12 @@ export function AuthScreen({
     setInfo(null);
     setLoading(true);
     try {
+      const redirectBase =
+        typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
+          ? window.location.origin
+          : 'https://embedflow-studio.netlify.app';
       const { error: sbError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo: window.location.origin,
+        redirectTo: redirectBase,
       });
       if (sbError) throw new Error(sbError.message);
       // Never disclose whether an email address exists
