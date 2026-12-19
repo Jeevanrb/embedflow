@@ -9,6 +9,7 @@ import { AiBurstTransition } from './components/AiBurstTransition';
 import { AuthScreen } from './components/AuthScreen';
 import { ConfigTab } from './components/ConfigTab';
 import { ConversationsTab } from './components/ConversationsTab';
+import { EmbedFlow3DScene } from './components/EmbedFlow3DScene';
 import { KnowledgeTab } from './components/KnowledgeTab';
 import { LandingShowcase } from './components/LandingShowcase';
 import { OverviewTab } from './components/OverviewTab';
@@ -43,6 +44,7 @@ export default function App() {
   const [bootingDemo, setBootingDemo] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
+  const [landingProgress, setLandingProgress] = useState(0);
   const [burstActive, setBurstActive] = useState(false);
   const [burstLabel, setBurstLabel] = useState('Initializing AI Workspace');
 
@@ -204,38 +206,44 @@ export default function App() {
   }
 
   if (!owner && !admin) {
-    if (!showAuth && !recoveryMode) {
-      return (
-        <LandingShowcase
-          onEnterAuth={(mode) => {
-            if (mode) setPortalMode(mode);
-            setShowAuth(true);
-          }}
-        />
-      );
-    }
-
+    const isAuthOpen = showAuth || recoveryMode;
     return (
-      <div className="tab-panel-enter">
-        <AuthScreen
-          portalMode={portalMode}
-          onSelectPortal={setPortalMode}
-          recoveryMode={recoveryMode}
-          onRecoveryComplete={() => setRecoveryMode(false)}
-          onBackToShowcase={() => setShowAuth(false)}
-          onAuthenticated={({ owner: nextOwner }) => {
-            setPortalMode('client');
-            setBurstLabel('Launching AI Workspace');
-            setBurstActive(true);
-            setOwner(nextOwner);
-          }}
-          onAdminAuthenticated={(nextAdmin) => {
-            setPortalMode('admin');
-            setBurstLabel('Launching Admin Console');
-            setBurstActive(true);
-            setAdmin(nextAdmin);
-          }}
-        />
+      <div className="relative min-h-screen">
+        <EmbedFlow3DScene scrollProgress={landingProgress} authMode={isAuthOpen} />
+        {!isAuthOpen ? (
+          <LandingShowcase
+            onProgressChange={setLandingProgress}
+            onEnterAuth={(mode) => {
+              if (mode) setPortalMode(mode);
+              window.scrollTo({ top: 0 });
+              setShowAuth(true);
+            }}
+          />
+        ) : (
+          <AuthScreen
+            portalMode={portalMode}
+            onSelectPortal={setPortalMode}
+            recoveryMode={recoveryMode}
+            onRecoveryComplete={() => setRecoveryMode(false)}
+            onBackToShowcase={() => {
+              setLandingProgress(0);
+              setShowAuth(false);
+              window.scrollTo({ top: 0 });
+            }}
+            onAuthenticated={({ owner: nextOwner }) => {
+              setPortalMode('client');
+              setBurstLabel('Launching AI Workspace');
+              setBurstActive(true);
+              setOwner(nextOwner);
+            }}
+            onAdminAuthenticated={(nextAdmin) => {
+              setPortalMode('admin');
+              setBurstLabel('Launching Admin Console');
+              setBurstActive(true);
+              setAdmin(nextAdmin);
+            }}
+          />
+        )}
       </div>
     );
   }
