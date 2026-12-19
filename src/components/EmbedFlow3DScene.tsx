@@ -15,6 +15,10 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
@@ -926,6 +930,49 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       connectorMeshes.push(mesh);
     });
 
+    // 3D Cinema Wind / Speed Streaks (rush past camera during fast zoom into the bot's eyes!)
+    const streakCount = 96;
+    const streakPositions = new Float32Array(streakCount * 6);
+    const streakMeta: Array<{ x: number; y: number; z: number; len: number; speed: number }> = [];
+    for (let i = 0; i < streakCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 0.45 + Math.random() * 5.2;
+      const x = Math.cos(angle) * radius;
+      const y = 2.6 + Math.sin(angle) * radius * 0.62;
+      const z = -2 + Math.random() * 18;
+      const len = 0.8 + Math.random() * 1.9;
+      const speed = 14 + Math.random() * 18;
+      streakMeta.push({ x, y, z, len, speed });
+      streakPositions[i * 6 + 0] = x;
+      streakPositions[i * 6 + 1] = y;
+      streakPositions[i * 6 + 2] = z;
+      streakPositions[i * 6 + 3] = x;
+      streakPositions[i * 6 + 4] = y;
+      streakPositions[i * 6 + 5] = z - len;
+    }
+    const streakGeo = new THREE.BufferGeometry();
+    streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+    const streakMat = new THREE.LineBasicMaterial({
+      color: '#e0f2fe',
+      transparent: true,
+      opacity: 0,
+    });
+    const windStreaks = new THREE.LineSegments(streakGeo, streakMat);
+    scene.add(windStreaks);
+
+    // Subtle soft iris light flare right at the bot's binocular eyes for the portal pass-through
+    const eyeFlare = new THREE.Mesh(
+      new THREE.CircleGeometry(1.1, 32),
+      new THREE.MeshBasicMaterial({
+        color: '#e0f2fe',
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+      }),
+    );
+    eyeFlare.position.set(0, 3.16, 0.72);
+    scene.add(eyeFlare);
+
     // Mouse parallax
     let pointerX = 0;
     let pointerY = 0;
@@ -1100,11 +1147,17 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       bot.rightArm.rotation.z += (targetRightArmZ - bot.rightArm.rotation.z) * 0.09;
       bot.rightArm.rotation.x += (targetRightArmX - bot.rightArm.rotation.x) * 0.09;
 
-      // Cinematic spline camera movement + subtle FOV breathing + banking roll + micro-drift
+      // Cinematic spline camera movement + subtle FOV breathing + banking roll + FAST EYE-DIVE PORTAL
       let targetFov = 40;
       let targetRoll = 0;
 
-      if (authModeRef.current || p >= 0.93) {
+      // Eye-dive progress (0 before p=0.86, ramps swiftly 0 -> 1 across p=0.86..0.99)
+      const diveT = authModeRef.current ? 0 : smoothstep(0.86, 0.99, p);
+      const windIntensity = authModeRef.current
+        ? 0
+        : Math.sin(diveT * Math.PI); // peaks sharply right in the middle of the rush!
+
+      if (authModeRef.current) {
         // Serene slow cinema orbit behind the frosted login popup
         const driftX = prefersReduced ? 0 : Math.sin(t * 0.22) * 1.35;
         const driftY = prefersReduced ? 0 : Math.cos(t * 0.18) * 0.22;
@@ -1112,8 +1165,24 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetLook.set(0, 1.9, -1.2);
         targetFov = 42;
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.012;
+      } else if (p > 0.86) {
+        // Fast accelerating dolly-in STRAIGHT INTO the bot's glowing binocular eyes!
+        const accel = diveT * diveT * (3 - 2 * diveT);
+        targetPos.set(
+          lerp(0, 0.02, accel),
+          lerp(4.35, 3.16, accel),
+          lerp(13.0, 0.52, accel),
+        );
+        targetLook.set(0, lerp(1.85, 3.16, accel), 0.15);
+        // Dramatic hyper-zoom FOV rush
+        targetFov = 43 + windIntensity * 30;
+        targetRoll = prefersReduced ? 0 : windIntensity * 0.06;
+        // Center bot's head straight at viewer as camera dives into eyes
+        bot.root.rotation.y += (0 - bot.root.rotation.y) * 0.2;
+        bot.head.rotation.y += (0 - bot.head.rotation.y) * 0.2;
+        bot.head.rotation.x += (0 - bot.head.rotation.x) * 0.2;
       } else {
-        const splineU = clamp(p / 0.93, 0, 1);
+        const splineU = clamp(p / 0.86, 0, 1);
         camCurve.getPointAt(splineU, targetPos);
         lookCurve.getPointAt(splineU, targetLook);
 
@@ -1134,7 +1203,28 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         }
       }
 
-      const ease = prefersReduced ? 1 : 0.055;
+      // Animate rushing wind/speed streaks during the eye-dive!
+      streakMat.opacity = prefersReduced ? 0 : windIntensity * 0.82;
+      if (streakMat.opacity > 0.01) {
+        const arr = streakGeo.attributes.position.array as Float32Array;
+        const dt = 0.016;
+        for (let i = 0; i < streakCount; i++) {
+          const m = streakMeta[i];
+          m.z += m.speed * dt * (1.2 + diveT * 2.4);
+          if (m.z > 15.5) m.z = -1.5;
+          const tail = m.len * (1 + windIntensity * 1.8);
+          arr[i * 6 + 2] = m.z;
+          arr[i * 6 + 5] = m.z - tail;
+        }
+        streakGeo.attributes.position.needsUpdate = true;
+      }
+
+      // Luminous flash bloom right as camera passes through the bot's eyes
+      const flareMat = eyeFlare.material as THREE.MeshBasicMaterial;
+      flareMat.opacity = authModeRef.current ? 0 : clamp((diveT - 0.72) / 0.28, 0, 1) * 0.92;
+      eyeFlare.scale.setScalar(1 + diveT * 3.8);
+
+      const ease = prefersReduced ? 1 : p > 0.86 && !authModeRef.current ? 0.14 : 0.055;
       curPos.lerp(targetPos, ease);
       curLook.lerp(targetLook, ease);
       curFov += (targetFov - curFov) * ease;
@@ -1160,6 +1250,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       renderer.dispose();
       hillGeo.dispose();
       pedGeo.dispose();
+      streakGeo.dispose();
+      streakMat.dispose();
       for (const tex of bot.textures) {
         tex.dispose();
       }
