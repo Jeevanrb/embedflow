@@ -18,6 +18,15 @@ async function getHandler() {
 }
 
 export async function handler(event: unknown, context: unknown) {
-  const fn = await getHandler();
-  return fn(event as Parameters<typeof fn>[0], context as Parameters<typeof fn>[1]);
+  try {
+    const fn = await getHandler();
+    return await fn(event as Parameters<typeof fn>[0], context as Parameters<typeof fn>[1]);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Netlify function initialization failed';
+    return {
+      statusCode: 500,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ error: message }),
+    };
+  }
 }
