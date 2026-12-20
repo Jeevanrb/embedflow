@@ -70,6 +70,7 @@ export function LandingShowcase({
   const triggeredLoginRef = useRef(false);
   const finaleRafRef = useRef<number>(0);
   const finaleActiveRef = useRef(false);
+  const finaleStartedAtRef = useRef(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [progress, setProgress] = useState(0);
 
@@ -185,23 +186,29 @@ export function LandingShowcase({
       }
     };
 
-    const onUserManualScroll = () => {
-      if (finaleActiveRef.current) {
-        cancelFinale();
-      }
+    const onWheelCancel = (e: WheelEvent) => {
+      if (!finaleActiveRef.current) return;
+      // Ignore tiny trackpad micro-jitter or events within 250ms of clicking the 6th dot
+      if (Math.abs(e.deltaY) < 6 || performance.now() - finaleStartedAtRef.current < 250) return;
+      cancelFinale();
+    };
+    const onTouchCancel = () => {
+      if (!finaleActiveRef.current) return;
+      if (performance.now() - finaleStartedAtRef.current < 250) return;
+      cancelFinale();
     };
 
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
-    window.addEventListener('wheel', onUserManualScroll, { passive: true });
-    window.addEventListener('touchstart', onUserManualScroll, { passive: true });
+    window.addEventListener('wheel', onWheelCancel, { passive: true });
+    window.addEventListener('touchstart', onTouchCancel, { passive: true });
     return () => {
       cancelFinale();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
-      window.removeEventListener('wheel', onUserManualScroll);
-      window.removeEventListener('touchstart', onUserManualScroll);
+      window.removeEventListener('wheel', onWheelCancel);
+      window.removeEventListener('touchstart', onTouchCancel);
     };
   }, [onProgressChange, onEnterAuth]);
 
@@ -232,11 +239,14 @@ export function LandingShowcase({
     const easeInOutQuad = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
 
     const pullbackDist = Math.abs(overviewP - startP);
-    const pullbackMs = Math.max(260, Math.min(1250, pullbackDist * 1800));
-    const holdMs = 700;
-    const diveMs = 1950;
+    const pullbackMs = Math.max(850, Math.min(1400, pullbackDist * 2200));
+    const holdMs = 750;
+    const diveMs = 2100;
     const startTime = performance.now();
+    finaleStartedAtRef.current = startTime;
     finaleActiveRef.current = true;
+    // Immediately clear feature info so the overview & finale are unobstructed
+    setActiveIndex(-1);
 
     const step = (now: number) => {
       if (!finaleActiveRef.current) return;
@@ -253,6 +263,8 @@ export function LandingShowcase({
         nextP = overviewP + (endP - overviewP) * k;
       } else {
         window.scrollTo({ top: endP * total, behavior: 'instant' as ScrollBehavior });
+        setProgress(endP);
+        onProgressChange(endP);
         finaleActiveRef.current = false;
         finaleRafRef.current = 0;
         if (!triggeredLoginRef.current) {
@@ -263,6 +275,8 @@ export function LandingShowcase({
       }
 
       window.scrollTo({ top: nextP * total, behavior: 'instant' as ScrollBehavior });
+      setProgress(nextP);
+      onProgressChange(nextP);
       finaleRafRef.current = requestAnimationFrame(step);
     };
 
@@ -326,7 +340,14 @@ export function LandingShowcase({
             <button
               key={idx}
               type="button"
-              onClick={() => (idx === 5 ? runFinaleSequence() : jumpToProgress(targetP))}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (idx === 5) {
+                  runFinaleSequence();
+                } else {
+                  jumpToProgress(targetP);
+                }
+              }}
               aria-label={`Jump to ${label}`}
               title={label}
               className="w-5 h-5 flex items-center justify-center cursor-pointer"
