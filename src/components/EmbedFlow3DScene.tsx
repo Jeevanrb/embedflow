@@ -2,8 +2,9 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { createCottonCandySky } from './hero/createCottonCandySky';
-import { createRipplingWaterFloor } from './hero/createRipplingWaterFloor';
+import { createCottonCandySky } from '../theme/CottonCandySky';
+import { createRipplingWaterFloor } from '../theme/RipplingWaterFloor';
+import '../theme/cottonCandyTheme.css';
 
 interface EmbedFlow3DSceneProps {
   /** 0..1 continuous scroll progress through the showcase */
@@ -322,7 +323,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.05;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -334,15 +335,23 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     scene.environment = envTarget.texture;
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 500);
     // Start FAR & WIDE on Hero; camera dollies NEAR as scrolling begins
     camera.position.set(0, 4.4, 17.6);
 
-    // Cotton-Candy Pastel Sky: horizon fog, pastel hemisphere/sun lighting, drifting clouds & glowing bokeh sparkles
-    const sky = createCottonCandySky(scene);
+    // Cotton-Candy SkyDome, SunBeams, DriftingClouds, PastelLights, BotUnderGlow & Bokeh (from src/theme/)
+    const sky = createCottonCandySky({ botXZ: [0, 0], waterY: 0.0, bokehCount: 56 });
+    scene.add(sky.group);
 
-    // Real-time reflective rippling water surface directly beneath floating EVE (6.0s concentric circular ripples)
-    const water = createRipplingWaterFloor({ botXZ: [0, 0], waterY: 0.0 });
+    // Real-time planar reflector with live ripple distortion RT + caustics + horizon fog (6.0s concentric rings)
+    const water = createRipplingWaterFloor({
+      botXZ: [0, 0],
+      waterY: 0.0,
+      size: 400,
+      reflectorResolution: 512,
+      reflectionStrength: 0.9,
+      reflectionDistortion: 0.2,
+    });
     scene.add(water.group);
 
     // CENTRAL BOT: Load EVE 3D GLB (/models/eve.glb) and separate her WHOLE arms via pooled connected-component analysis
@@ -382,11 +391,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       const mat = new THREE.MeshPhysicalMaterial({
         map: resolvedMat?.map ?? null,
         color: resolvedMat?.color ? resolvedMat.color.clone() : new THREE.Color('#ffffff'),
-        roughness: 0.14,
-        metalness: 0.06,
+        roughness: 0.16,
+        metalness: 0.05,
         clearcoat: 1.0,
         clearcoatRoughness: 0.06,
-        envMapIntensity: 1.75,
+        envMapIntensity: 0.85,
         side: THREE.DoubleSide,
       });
 
@@ -757,14 +766,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
-      const delta = clock.getDelta();
+      clock.getDelta();
       const t = clock.elapsedTime;
       const p = clamp(progressRef.current, 0, 1);
 
-      if (!prefersReduced) {
-        sky.update(t);
-        water.update(delta);
-      }
+      const envTime = prefersReduced ? 0 : t;
+      sky.update(envTime, camera, window.innerHeight, window.innerWidth, renderer.getPixelRatio());
+      water.update(renderer, envTime);
 
       const reveals = [
         smoothstep(0.10, 0.19, p),
@@ -936,26 +944,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
   }, []);
 
   return (
-    <>
-      {/* Cotton-Candy Pastel Sky Background + 3 Soft Slow-Drifting Blurred Orbs (Homepage only) */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden hero-cotton-candy-bg"
-      >
-        <div
-          className="auth-orb-a absolute -top-20 -left-16 w-[440px] h-[440px] rounded-full opacity-40"
-          style={{ background: '#9df9ef', filter: 'blur(80px)' }}
-        />
-        <div
-          className="auth-orb-b absolute top-[18%] -right-24 w-[480px] h-[480px] rounded-full opacity-35"
-          style={{ background: '#ffa8B6', filter: 'blur(80px)' }}
-        />
-        <div
-          className="auth-orb-c absolute -bottom-24 left-[28%] w-[460px] h-[460px] rounded-full opacity-28"
-          style={{ background: '#edf756', filter: 'blur(80px)' }}
-        />
-      </div>
-      <div ref={containerRef} aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none bg-transparent" />
-    </>
+    <div
+      ref={containerRef}
+      aria-hidden="true"
+      className="cc-theme-root"
+      data-interactive="false"
+    />
   );
 }

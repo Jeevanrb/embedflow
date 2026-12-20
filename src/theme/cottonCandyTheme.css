@@ -1,0 +1,54 @@
+/* Cotton-Candy Pastel Sky — backdrop that sits behind the transparent <Canvas>.
+   It is the first-paint fallback while WebGL boots; the in-scene sky dome
+   (needed so the water can reflect the sky) uses the same colours. */
+
+:root {
+  --cc-bright-blue: #51e2f5;
+  --cc-blue-green: #9df9ef;
+  --cc-cream-yellow: #edf756;
+  --cc-pink-sand: #ffa8b6;
+  --cc-dark-sand: #a28089;
+}
+
+.cc-theme-root {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  /* Never intercept clicks or scrolling meant for the HTML layered above */
+  pointer-events: none;
+  touch-action: auto;
+  background:
+    radial-gradient(70% 60% at 6% 32%, rgb(255 168 182 / 0.85) 0%, rgb(255 168 182 / 0) 70%),
+    radial-gradient(55% 40% at 100% 38%, rgb(255 244 205 / 0.85) 0%, rgb(237 247 86 / 0.16) 45%, rgb(237 247 86 / 0) 75%),
+    linear-gradient(
+      180deg,
+      #9df9ef 0%,
+      #bff9f2 24%,
+      #e3fbf6 38%,
+      #f3fdf8 40.5%,
+      #d3f5f3 52%,
+      #a9ecee 78%,
+      #7fdce9 100%
+    );
+}
+
+.cc-theme-root--absolute {
+  position: absolute;
+}
+
+.cc-theme-root[data-interactive='true'],
+.cc-theme-root[data-interactive='true'] canvas {
+  pointer-events: auto;
+}
+
+.cc-theme-root canvas {
+  display: block;
+  pointer-events: none;
+}
+
+/* Put your page content above the theme: */
+.cc-theme-content {
+  position: relative;
+  z-index: 1;
+}
