@@ -823,7 +823,9 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     let walleNeckBone: THREE.Object3D | null = null;
     let walleEyesBone: THREE.Object3D | null = null;
     let walleLeftArmBone: THREE.Object3D | null = null;
+    let walleLeftHandBone: THREE.Object3D | null = null;
     let walleRightArmBone: THREE.Object3D | null = null;
+    let walleRightHandBone: THREE.Object3D | null = null;
     let wallePupilLeft: THREE.Object3D | null = null;
     let wallePupilRight: THREE.Object3D | null = null;
     let wallePupilBaseL = new THREE.Vector3(-0.165, 2.26, 0.53);
@@ -835,21 +837,44 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     let smoothPointR = 0;
     let smoothPupilX = 0;
     let smoothPupilY = 0;
-    const _worldAxisZ = new THREE.Vector3(0, 0, 1);
-    const _worldAxisX = new THREE.Vector3(1, 0, 0);
-    const _qTemp = new THREE.Quaternion();
+    const smoothTargetL = new THREE.Vector3(-4.1, 2.05, -0.7);
+    const smoothTargetR = new THREE.Vector3(4.1, 2.05, -0.7);
+    const _shoulderPos = new THREE.Vector3();
+    const _handPos = new THREE.Vector3();
+    const _curDir = new THREE.Vector3();
+    const _targetDir = new THREE.Vector3();
+    const _qFull = new THREE.Quaternion();
+    const _qIdent = new THREE.Quaternion();
     const _parentQ = new THREE.Quaternion();
     const _boneWorldQ = new THREE.Quaternion();
 
-    // Rotate any rigged bone cleanly around a WORLD-SPACE axis (immune to flipped/oblique rest quaternions)
-    const rotateBoneWorldAxis = (bone: THREE.Object3D | null, axis: THREE.Vector3, angle: number) => {
-      if (!bone || !bone.parent || Math.abs(angle) < 0.0001) return;
-      bone.parent.updateWorldMatrix(true, false);
-      bone.parent.getWorldQuaternion(_parentQ);
-      bone.getWorldQuaternion(_boneWorldQ);
-      _qTemp.setFromAxisAngle(axis, angle);
-      _boneWorldQ.premultiply(_qTemp);
-      bone.quaternion.copy(_parentQ.invert().multiply(_boneWorldQ));
+    // Mathematically aim a rigged shoulder bone so its hand tip points straight at targetWorld
+    const aimArmAtWorldTarget = (
+      shoulder: THREE.Object3D | null,
+      handTip: THREE.Object3D | null,
+      targetWorld: THREE.Vector3,
+      blend: number,
+    ) => {
+      if (!shoulder || !handTip || !shoulder.parent || blend <= 0.005) return;
+      shoulder.parent.updateWorldMatrix(true, true);
+      shoulder.getWorldPosition(_shoulderPos);
+      handTip.getWorldPosition(_handPos);
+
+      _curDir.subVectors(_handPos, _shoulderPos);
+      if (_curDir.lengthSq() < 1e-6) return;
+      _curDir.normalize();
+
+      _targetDir.subVectors(targetWorld, _shoulderPos);
+      if (_targetDir.lengthSq() < 1e-6) return;
+      _targetDir.normalize();
+
+      _qFull.setFromUnitVectors(_curDir, _targetDir);
+      _qIdent.identity().slerp(_qFull, clamp(blend, 0, 1));
+
+      shoulder.parent.getWorldQuaternion(_parentQ);
+      shoulder.getWorldQuaternion(_boneWorldQ);
+      _boneWorldQ.premultiply(_qIdent);
+      shoulder.quaternion.copy(_parentQ.invert().multiply(_boneWorldQ));
     };
 
     // Enhance a texture's color saturation, contrast & brightness via offscreen canvas
@@ -896,11 +921,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         model.position.z -= scaledCenter.z;
         model.position.y -= scaledBox.min.y;
 
-        // Grab rigged arm bones (world-space rotation handles bone_066's 180-deg rest quaternion cleanly)
+        // Grab rigged shoulder & hand-tip bones so WALL-E points directly at each revealing feature
         walleNeckBone = model.getObjectByName('bone_019') ?? null;
         walleEyesBone = model.getObjectByName('bone_024') ?? null;
-        walleLeftArmBone = model.getObjectByName('bone_052') ?? null;  // +X side (viewer's right)
-        walleRightArmBone = model.getObjectByName('bone_066') ?? null; // -X side (viewer's left)
+        walleLeftArmBone = model.getObjectByName('bone_052') ?? null;   // +X side (viewer's right)
+        walleLeftHandBone = model.getObjectByName('bone_055') ?? model.getObjectByName('bone_054') ?? null;
+        walleRightArmBone = model.getObjectByName('bone_066') ?? null;  // -X side (viewer's left)
+        walleRightHandBone = model.getObjectByName('bone_069') ?? model.getObjectByName('bone_068') ?? null;
         [walleNeckBone, walleEyesBone, walleLeftArmBone, walleRightArmBone].forEach((b) => {
           if (b) walleRestQuat.set(b.name, b.quaternion.clone());
         });
@@ -1349,15 +1376,21 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
           if (r) walleLeftArmBone.quaternion.copy(r);
         }
 
-        // World-space axis rotations: cleanly lifts arm outward (+Y/-X or +Y/+X) & slightly forward
-        if (smoothPointL > 0.005) {
-          rotateBoneWorldAxis(walleRightArmBone, _worldAxisZ, -smoothPointL * 0.62);
-          rotateBoneWorldAxis(walleRightArmBone, _worldAxisX, -smoothPointL * 0.22);
+        // Smoothly aim the matching arm straight toward the active feature's 3D world coordinates
+        if (p >= 0.12 && p < 0.32) {
+          smoothTargetL.lerp(featureGroups[0].position, 0.12);
+        } else if (p >= 0.32 && p < 0.52) {
+          smoothTargetL.lerp(featureGroups[1].position, 0.12);
         }
-        if (smoothPointR > 0.005) {
-          rotateBoneWorldAxis(walleLeftArmBone, _worldAxisZ, smoothPointR * 0.62);
-          rotateBoneWorldAxis(walleLeftArmBone, _worldAxisX, -smoothPointR * 0.22);
+        if (p >= 0.52 && p < 0.72) {
+          smoothTargetR.lerp(featureGroups[2].position, 0.12);
+        } else if (p >= 0.72 && p < 0.88) {
+          smoothTargetR.lerp(featureGroups[3].position, 0.12);
         }
+
+        // bone_066 (-X) points at viewer-left features; bone_052 (+X) points at viewer-right features
+        aimArmAtWorldTarget(walleRightArmBone, walleRightHandBone, smoothTargetL, smoothPointL);
+        aimArmAtWorldTarget(walleLeftArmBone, walleLeftHandBone, smoothTargetR, smoothPointR);
 
         // ONLY the two eyeball pupils smoothly track the mouse pointer direction!
         smoothPupilX += (pointerX * 0.036 - smoothPupilX) * 0.16;
