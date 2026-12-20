@@ -219,27 +219,34 @@
   animation: efConduitFlow 1.8s linear infinite;
 }
 
-@keyframes loginCinematicUnveil {
+@keyframes loginFlashReveal {
   0% {
     opacity: 0;
-    filter: blur(18px);
-    transform: translate3d(0, 14px, 0) scale(1.06);
-  }
-  50% {
-    opacity: 0.92;
-    filter: blur(3px);
+    transform: translate3d(0, 12px, 0);
   }
   100% {
     opacity: 1;
-    filter: blur(0px);
-    transform: translate3d(0, 0, 0) scale(1);
-    box-shadow: 0 30px 90px rgba(162, 128, 137, 0.18);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes loginFlashVeilFade {
+  0% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
   }
 }
 
 .login-burst-pop {
-  animation: loginCinematicUnveil 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: opacity, transform, filter;
+  animation: loginFlashReveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+  will-change: opacity, transform;
+}
+
+.ef-login-flash {
+  animation: loginFlashVeilFade 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity;
 }
 
 @keyframes efEyebrowReveal {
@@ -342,7 +349,8 @@
   .ef-word-in,
   .ef-rule-sweep,
   .ef-copy-in,
-  .ef-cta-in {
+  .ef-cta-in,
+  .ef-login-flash {
     animation: none;
   }
 }

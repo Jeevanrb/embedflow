@@ -1,11 +1,11 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api, setAuthToken } from './api';
 import { clearTabCache, setCachedConfig, setCachedConversations } from './lib/tabCache';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { AiBurstTransition } from './components/AiBurstTransition';
 import { AuthScreen } from './components/AuthScreen';
-import { LandingShowcase } from './components/LandingShowcase';
+import { LandingShowcase, type FeatureScreenAnchor } from './components/LandingShowcase';
 import { TopNav } from './components/TopNav';
 
 const EmbedFlow3DScene = lazy(() =>
@@ -64,6 +64,12 @@ export default function App() {
   const [landingProgress, setLandingProgress] = useState(0);
   const [burstActive, setBurstActive] = useState(false);
   const [burstLabel, setBurstLabel] = useState('Initializing AI Workspace');
+  const featureAnchorsRef = useRef<FeatureScreenAnchor[]>([
+    { x: 0, y: 0, visible: false },
+    { x: 0, y: 0, visible: false },
+    { x: 0, y: 0, visible: false },
+    { x: 0, y: 0, visible: false },
+  ]);
 
   const handleBurstComplete = useCallback(() => {
     setBurstActive(false);
@@ -227,10 +233,15 @@ export default function App() {
     return (
       <div className="relative min-h-screen">
         <Suspense fallback={<div className="fixed inset-0 z-0 pointer-events-none bg-[#e8fbf8]" aria-hidden="true" />}>
-          <EmbedFlow3DScene scrollProgress={landingProgress} authMode={isAuthOpen} />
+          <EmbedFlow3DScene
+            scrollProgress={landingProgress}
+            authMode={isAuthOpen}
+            featureAnchorsRef={featureAnchorsRef}
+          />
         </Suspense>
         {!isAuthOpen ? (
           <LandingShowcase
+            featureAnchorsRef={featureAnchorsRef}
             onProgressChange={setLandingProgress}
             onEnterAuth={(mode) => {
               if (mode) setPortalMode(mode);

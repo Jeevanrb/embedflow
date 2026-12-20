@@ -432,8 +432,10 @@ export const InteractiveWaterRipple: React.FC<InteractiveWaterRippleProps> = ({
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
 
-    // Trigger a smooth initial ripple in the water on load
-    addDrop(autoRippleOrigin[0], autoRippleOrigin[1], 0.044, 0.046);
+    // Only emit automatic welcome/periodic circles when autoRippleIntervalMs > 0
+    if (autoRippleIntervalMs > 0) {
+      addDrop(autoRippleOrigin[0], autoRippleOrigin[1], 0.044, 0.046);
+    }
 
     let lastAutoRipple = performance.now();
     let rafId = 0;

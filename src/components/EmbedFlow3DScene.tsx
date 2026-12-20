@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { InteractiveWaterRipple } from './InteractiveWaterRipple';
+import type { FeatureScreenAnchor } from './LandingShowcase';
 
 interface EmbedFlow3DSceneProps {
   /** 0..1 continuous scroll progress through the showcase */
   scrollProgress: number;
   /** True when the login/register frosted popup is open */
   authMode?: boolean;
+  /** Optional shared ref updated per frame with 2D screen coordinates of the 4 feature nodes */
+  featureAnchorsRef?: React.MutableRefObject<FeatureScreenAnchor[]>;
 }
 
 const PALETTE = {
@@ -289,13 +292,20 @@ function createEmbedNode(): { group: THREE.Group; bolt: THREE.Group } {
   return { group, bolt };
 }
 
-export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow3DSceneProps) {
+export function EmbedFlow3DScene({
+  scrollProgress,
+  authMode = false,
+  featureAnchorsRef,
+}: EmbedFlow3DSceneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const flashOverlayRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef(scrollProgress);
   const authModeRef = useRef(authMode);
+  const anchorsRef = useRef(featureAnchorsRef);
 
   progressRef.current = scrollProgress;
   authModeRef.current = authMode;
+  anchorsRef.current = featureAnchorsRef;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -801,6 +811,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     let curRoll = 0;
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
+    const projVec = new THREE.Vector3();
 
     const camCurve = new THREE.CatmullRomCurve3(
       [
@@ -935,11 +946,15 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetFov = 42;
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.01;
       } else if (p > 0.86) {
+        // Cinematic flight-swing glide toward EVE's eyes: banks smoothly right, then left, landing dead-center
         const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10);
-        targetPos.set(0, lerp(4.6, 1.72, accel), lerp(17.8, 1.35, accel));
-        targetLook.set(0, lerp(1.55, 1.72, accel), 0.15);
-        targetFov = 42 + windIntensity * 16;
-        targetRoll = prefersReduced ? 0 : windIntensity * 0.02;
+        const swingEnv = Math.sin(diveT * Math.PI);
+        const swingX = prefersReduced ? 0 : Math.sin(diveT * Math.PI * 2) * 1.65 * swingEnv;
+        const swingY = prefersReduced ? 0 : swingEnv * 0.42;
+        targetPos.set(swingX, lerp(4.6, 1.72, accel) + swingY, lerp(17.8, 1.35, accel));
+        targetLook.set(swingX * 0.14, lerp(1.55, 1.72, accel), 0.15);
+        targetFov = 42 + windIntensity * 12;
+        targetRoll = prefersReduced ? 0 : Math.sin(diveT * Math.PI * 2) * 0.052 * swingEnv;
       } else {
         const splineU = clamp(p / 0.86, 0, 1);
         camCurve.getPointAt(splineU, targetPos);
@@ -972,8 +987,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       }
 
       const flareMat = eyeFlare.material as THREE.MeshBasicMaterial;
-      flareMat.opacity = authModeRef.current ? 0 : clamp((diveT - 0.74) / 0.26, 0, 1) * 0.92;
-      eyeFlare.scale.setScalar(1 + diveT * 3.2);
+      flareMat.opacity = 0;
+
+      // Soft sunlit flash bloom as camera nears EVE's eyes to hand off cleanly into Login (zero pop burst/blur)
+      if (flashOverlayRef.current) {
+        const flashAmt = authModeRef.current ? 0 : smoothstep(0.72, 0.99, diveT) * 0.9;
+        flashOverlayRef.current.style.opacity = flashAmt > 0.004 ? flashAmt.toFixed(3) : '0';
+      }
 
       const ease = prefersReduced ? 1 : 0.068;
       curPos.lerp(targetPos, ease);
@@ -993,6 +1013,25 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       gridBaseMat.uniforms.uPanX.value = curPos.x * 0.08;
       gridBaseMat.uniforms.uPanZ.value = curPos.z * 0.05;
       gridBaseMat.uniforms.uOpacity.value = authModeRef.current ? 0.0 : 0.28 * (1.0 - diveT);
+
+      // Update projected 2D screen positions of the 4 feature symbols so info panels anchor cleanly beside them
+      const sharedAnchors = anchorsRef.current?.current;
+      if (sharedAnchors) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < 4; i++) {
+          const g = featureGroups[i];
+          if (!g.visible || authModeRef.current) {
+            sharedAnchors[i].visible = false;
+            continue;
+          }
+          projVec.setFromMatrixPosition(g.matrixWorld);
+          projVec.project(camera);
+          sharedAnchors[i].x = (projVec.x * 0.5 + 0.5) * w;
+          sharedAnchors[i].y = (-projVec.y * 0.5 + 0.5) * h;
+          sharedAnchors[i].visible = projVec.z >= -1 && projVec.z <= 1;
+        }
+      }
 
       renderer.render(scene, camera);
     };
@@ -1022,13 +1061,22 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         horizonY={0.63}
         damping={0.982}
         refraction={0.032}
-        autoRippleIntervalMs={6000}
-        autoRippleOrigin={[0.5, 0.22]}
+        autoRippleIntervalMs={0}
       />
       <div
         ref={containerRef}
         aria-hidden="true"
         className="fixed inset-0 z-0 pointer-events-none bg-transparent"
+      />
+      <div
+        ref={flashOverlayRef}
+        aria-hidden="true"
+        className="fixed inset-0 z-30 pointer-events-none"
+        style={{
+          opacity: 0,
+          background:
+            'radial-gradient(circle at 50% 48%, rgba(255,255,255,0.98) 0%, rgba(235,253,251,0.94) 55%, rgba(255,244,246,0.90) 100%)',
+        }}
       />
     </>
   );

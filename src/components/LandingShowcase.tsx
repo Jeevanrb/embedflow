@@ -1,9 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, ShieldCheck, Sparkles } from 'lucide-react';
 
+export interface FeatureScreenAnchor {
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
 interface LandingShowcaseProps {
   onProgressChange: (progress: number) => void;
   onEnterAuth: (mode?: 'client' | 'admin') => void;
+  featureAnchorsRef?: React.MutableRefObject<FeatureScreenAnchor[]>;
 }
 
 interface FeatureCopy {
@@ -51,13 +58,90 @@ const FEATURES: FeatureCopy[] = [
   },
 ];
 
-export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowcaseProps) {
+export function LandingShowcase({
+  onProgressChange,
+  onEnterAuth,
+  featureAnchorsRef,
+}: LandingShowcaseProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const infoPanelRef = useRef<HTMLDivElement | null>(null);
+  const connectorLineRef = useRef<HTMLDivElement | null>(null);
   const triggeredLoginRef = useRef(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [progress, setProgress] = useState(0);
 
   const activeFeature = FEATURES[activeIndex] ?? FEATURES[0];
+
+  // Smoothly position Features 2, 3, and 4 info right beside their 3D symbols (zero React re-renders per frame)
+  useEffect(() => {
+    let rafId = 0;
+
+    const placePanel = () => {
+      rafId = requestAnimationFrame(placePanel);
+      const el = infoPanelRef.current;
+      const lineEl = connectorLineRef.current;
+      if (!el) return;
+
+      const isDesktop = window.innerWidth >= 768;
+      // Hero (0) and Feature 1 (1) sit cleanly at bottom-left; Features 2, 3, 4 anchor beside their 3D symbols
+      if (!isDesktop || activeIndex < 2) {
+        el.style.left = '';
+        el.style.top = '';
+        el.style.right = '';
+        el.style.bottom = '';
+        el.style.transform = '';
+        if (lineEl) lineEl.style.opacity = '0';
+        return;
+      }
+
+      const anchor = featureAnchorsRef?.current?.[activeIndex - 1];
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const panelW = Math.min(360, vw * 0.34);
+      const panelH = el.offsetHeight || 190;
+      const gap = 112;
+
+      // Fallback screen anchors if WebGL hasn't projected yet
+      const fallbackByIdx: Record<number, { x: number; y: number }> = {
+        2: { x: vw * 0.34, y: vh * 0.42 },
+        3: { x: vw * 0.46, y: vh * 0.40 },
+        4: { x: vw * 0.68, y: vh * 0.44 },
+      };
+      const sx = anchor?.visible ? anchor.x : (fallbackByIdx[activeIndex]?.x ?? vw * 0.5);
+      const sy = anchor?.visible ? anchor.y : (fallbackByIdx[activeIndex]?.y ?? vh * 0.44);
+
+      // Feature 2 & 3 display to the RIGHT of their symbol; Feature 4 displays beside its symbol (LEFT when near right edge)
+      const preferLeft = activeIndex === 4 && sx > vw * 0.52;
+      let px = preferLeft ? sx - panelW - gap : sx + gap;
+      let py = sy - panelH * 0.5;
+
+      // Clamp cleanly inside safe viewport margins (avoiding header, footer, and right scroll dots)
+      px = Math.max(28, Math.min(vw - panelW - 56, px));
+      py = Math.max(108, Math.min(vh - panelH - 72, py));
+
+      el.style.bottom = 'auto';
+      el.style.right = 'auto';
+      el.style.left = `${Math.round(px)}px`;
+      el.style.top = `${Math.round(py)}px`;
+
+      if (lineEl) {
+        const startX = preferLeft ? px + panelW + 8 : px - 8;
+        const endX = preferLeft ? sx - 68 : sx + 68;
+        const dist = Math.abs(endX - startX);
+        if (dist > 14 && dist < 240) {
+          lineEl.style.opacity = '0.85';
+          lineEl.style.left = `${Math.min(startX, endX)}px`;
+          lineEl.style.top = `${Math.round(sy)}px`;
+          lineEl.style.width = `${Math.round(dist)}px`;
+        } else {
+          lineEl.style.opacity = '0';
+        }
+      }
+    };
+
+    placePanel();
+    return () => cancelAnimationFrame(rafId);
+  }, [activeIndex, featureAnchorsRef]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -169,10 +253,27 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
         })}
       </aside>
 
-      {/* BOX-LESS STAGGERED EDITORIAL FEATURE COPY (ANIMATES FRESH ON EVERY REVEAL) */}
+      {/* Delicate connecting line between Features 2/3/4 info and their 3D symbol */}
       <div
+        ref={connectorLineRef}
+        aria-hidden="true"
+        className="hidden md:block fixed z-10 h-[1.5px] pointer-events-none transition-opacity duration-500"
+        style={{
+          opacity: 0,
+          background:
+            activeIndex % 2 === 1
+              ? 'linear-gradient(90deg, rgba(255,168,182,0.85), rgba(81,226,245,0.85))'
+              : 'linear-gradient(90deg, rgba(81,226,245,0.85), rgba(157,249,239,0.85))',
+        }}
+      />
+
+      {/* BOX-LESS STAGGERED EDITORIAL FEATURE COPY — ANCHORS BESIDE SYMBOL FOR FEATURES 2, 3 & 4 */}
+      <div
+        ref={infoPanelRef}
         key={activeFeature.id}
-        className="fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 max-w-lg pointer-events-none ef-open-text-shadow"
+        className={`fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 pointer-events-none ef-open-text-shadow ${
+          activeIndex >= 2 ? 'max-w-[360px]' : 'max-w-lg'
+        }`}
       >
         <div
           className="ef-eyebrow-in inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[10px] font-semibold tracking-[0.16em] uppercase text-[#161925] mb-3.5 backdrop-blur-md"
