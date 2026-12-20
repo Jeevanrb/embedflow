@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createCottonCandySky } from './hero/createCottonCandySky';
+import { createRipplingWaterFloor } from './hero/createRipplingWaterFloor';
 
 interface EmbedFlow3DSceneProps {
   /** 0..1 continuous scroll progress through the showcase */
@@ -324,9 +326,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    // Transparent scene so the Cotton-Candy Pastel Mesh & blurred ambient orbs shine cleanly behind EVE
+    // Transparent scene so the Cotton-Candy Pastel Sky & clouds shine seamlessly behind EVE
     scene.background = null;
-    scene.fog = new THREE.FogExp2('#f7fbfc', 0.014);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
@@ -337,116 +338,19 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     // Start FAR & WIDE on Hero; camera dollies NEAR as scrolling begins
     camera.position.set(0, 4.4, 17.6);
 
-    // Airy, luminous studio lighting matching Cotton-Candy Pastel Mesh
-    scene.add(new THREE.HemisphereLight('#ffffff', '#ffa8B6', 1.65));
-    const keyLight = new THREE.DirectionalLight('#ffffff', 2.2);
-    keyLight.position.set(6, 12, 10);
-    scene.add(keyLight);
+    // Cotton-Candy Pastel Sky: horizon fog, pastel hemisphere/sun lighting, drifting clouds & glowing bokeh sparkles
+    const sky = createCottonCandySky(scene);
 
-    const rimLight = new THREE.DirectionalLight(PALETTE.brightBlue, 1.55);
-    rimLight.position.set(-10, 7, -8);
-    scene.add(rimLight);
+    // Real-time reflective rippling water surface directly beneath floating EVE (6.0s concentric circular ripples)
+    const water = createRipplingWaterFloor({ botXZ: [0, 0], waterY: 0.0 });
+    scene.add(water.group);
 
-    const fillLight = new THREE.DirectionalLight(PALETTE.blueGreen, 1.0);
-    fillLight.position.set(-6, 4, 12);
-    scene.add(fillLight);
-
-    // Subtle translucent pearl-frosted floor & whisper-thin pastel grid
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 140).rotateX(-Math.PI / 2),
-      new THREE.MeshPhysicalMaterial({
-        color: '#ffffff',
-        roughness: 0.22,
-        metalness: 0.06,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.14,
-        transparent: true,
-        opacity: 0.28,
-      }),
-    );
-    scene.add(floor);
-
-    const grid = new THREE.GridHelper(90, 36, PALETTE.brightBlue, PALETTE.darkSand);
-    grid.position.y = 0.015;
-    (grid.material as THREE.Material).transparent = true;
-    (grid.material as THREE.Material).opacity = 0.16;
-    scene.add(grid);
-
-    // CENTRAL BOT: Load EVE 3D GLB (/models/eve.glb) and split her floating arms into independent pivots
+    // CENTRAL BOT: Load EVE 3D GLB (/models/eve.glb) and separate her WHOLE arms via pooled connected-component analysis
     let eveRoot: THREE.Group | null = null;
     let eveLeftArm: THREE.Group | null = null;
     let eveRightArm: THREE.Group | null = null;
     let smoothArmL = 0;
     let smoothArmR = 0;
-
-    const splitMeshByArms = (
-      mesh: THREE.Mesh,
-      material: THREE.Material,
-    ): { bodyGeo: THREE.BufferGeometry; leftGeo: THREE.BufferGeometry; rightGeo: THREE.BufferGeometry } => {
-      const geo = mesh.geometry;
-      const pos = geo.attributes.position as THREE.BufferAttribute;
-      const norm = geo.attributes.normal as THREE.BufferAttribute | undefined;
-      const uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
-      const index = geo.index;
-      const triCount = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
-
-      const bodyP: number[] = [];
-      const bodyN: number[] = [];
-      const bodyU: number[] = [];
-      const leftP: number[] = [];
-      const leftN: number[] = [];
-      const leftU: number[] = [];
-      const rightP: number[] = [];
-      const rightN: number[] = [];
-      const rightU: number[] = [];
-
-      const pushVert = (arrP: number[], arrN: number[], arrU: number[], vi: number) => {
-        arrP.push(pos.getX(vi), pos.getY(vi), pos.getZ(vi));
-        if (norm) arrN.push(norm.getX(vi), norm.getY(vi), norm.getZ(vi));
-        if (uv) arrU.push(uv.getX(vi), uv.getY(vi));
-      };
-
-      for (let t = 0; t < triCount; t++) {
-        const a = index ? index.getX(t * 3) : t * 3;
-        const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
-        const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-        const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
-        const cy = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
-
-        let targetP = bodyP;
-        let targetN = bodyN;
-        let targetU = bodyU;
-        if (cy > 0.14 && cy < 0.88 && cx < -0.302) {
-          targetP = leftP;
-          targetN = leftN;
-          targetU = leftU;
-        } else if (cy > 0.14 && cy < 0.88 && cx > 0.302) {
-          targetP = rightP;
-          targetN = rightN;
-          targetU = rightU;
-        }
-        pushVert(targetP, targetN, targetU, a);
-        pushVert(targetP, targetN, targetU, b);
-        pushVert(targetP, targetN, targetU, c);
-      }
-
-      const makeGeo = (pArr: number[], nArr: number[], uArr: number[]) => {
-        const g = new THREE.BufferGeometry();
-        if (pArr.length > 0) {
-          g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
-          if (nArr.length === pArr.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
-          if (uArr.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
-        }
-        return g;
-      };
-
-      void material;
-      return {
-        bodyGeo: makeGeo(bodyP, bodyN, bodyU),
-        leftGeo: makeGeo(leftP, leftN, leftU),
-        rightGeo: makeGeo(rightP, rightN, rightU),
-      };
-    };
 
     const gltfLoader = new GLTFLoader();
     gltfLoader.load('/models/eve.glb', (gltf) => {
@@ -461,53 +365,221 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       const maxDim = Math.max(size.x, size.y, size.z) || 1;
       const scale = 2.75 / maxDim;
 
+      // Collect all sub-meshes sharing EVE's sculpted shell (split at uint16 boundary in the GLB)
+      const subMeshes: THREE.Mesh[] = [];
+      let sourceMat: THREE.MeshStandardMaterial | null = null;
+      rawModel.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const m = child as THREE.Mesh;
+          subMeshes.push(m);
+          if (!sourceMat) {
+            sourceMat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+          }
+        }
+      });
+
+      const resolvedMat = sourceMat as THREE.MeshStandardMaterial | null;
+      const mat = new THREE.MeshPhysicalMaterial({
+        map: resolvedMat?.map ?? null,
+        color: resolvedMat?.color ? resolvedMat.color.clone() : new THREE.Color('#ffffff'),
+        roughness: 0.14,
+        metalness: 0.06,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        envMapIntensity: 1.75,
+        side: THREE.DoubleSide,
+      });
+
+      // Pool every vertex & triangle across all primitives so no arm triangle is ever split across chunks
+      const allPos: number[] = [];
+      const allNorm: number[] = [];
+      const allUv: number[] = [];
+      const hasNormAll = subMeshes.every((m) => Boolean(m.geometry.attributes.normal));
+      const hasUvAll = subMeshes.every((m) => Boolean(m.geometry.attributes.uv));
+      const allTris: Array<[number, number, number]> = [];
+      const keyToCanon = new Map<string, number>();
+      const vertCanon: number[] = [];
+      let nextCanon = 0;
+
+      for (const mesh of subMeshes) {
+        const geo = mesh.geometry;
+        const pos = geo.attributes.position as THREE.BufferAttribute;
+        const norm = geo.attributes.normal as THREE.BufferAttribute | undefined;
+        const uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
+        const baseV = allPos.length / 3;
+
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const y = pos.getY(i);
+          const z = pos.getZ(i);
+          allPos.push(x, y, z);
+          if (hasNormAll && norm) allNorm.push(norm.getX(i), norm.getY(i), norm.getZ(i));
+          if (hasUvAll && uv) allUv.push(uv.getX(i), uv.getY(i));
+          const key = `${Math.round(x * 10000)},${Math.round(y * 10000)},${Math.round(z * 10000)}`;
+          let cid = keyToCanon.get(key);
+          if (cid === undefined) {
+            cid = nextCanon++;
+            keyToCanon.set(key, cid);
+          }
+          vertCanon.push(cid);
+        }
+
+        const idx = geo.index;
+        const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+        for (let t = 0; t < triCount; t++) {
+          const a = baseV + (idx ? idx.getX(t * 3) : t * 3);
+          const b = baseV + (idx ? idx.getX(t * 3 + 1) : t * 3 + 1);
+          const c = baseV + (idx ? idx.getX(t * 3 + 2) : t * 3 + 2);
+          allTris.push([a, b, c]);
+        }
+      }
+
+      // Union-Find across welded canonical vertex positions
+      const parent = new Int32Array(nextCanon);
+      for (let i = 0; i < nextCanon; i++) parent[i] = i;
+      const find = (x: number): number => {
+        let r = x;
+        while (parent[r] !== r) r = parent[r];
+        let curr = x;
+        while (parent[curr] !== r) {
+          const nxt = parent[curr];
+          parent[curr] = r;
+          curr = nxt;
+        }
+        return r;
+      };
+      const union = (a: number, b: number) => {
+        const ra = find(a);
+        const rb = find(b);
+        if (ra !== rb) parent[rb] = ra;
+      };
+
+      for (let t = 0; t < allTris.length; t++) {
+        const [a, b, c] = allTris[t];
+        union(vertCanon[a], vertCanon[b]);
+        union(vertCanon[b], vertCanon[c]);
+      }
+
+      // Group triangles into whole disconnected components (Torso, Head, Left Arm, Right Arm)
+      const compMap = new Map<number, { tris: Array<[number, number, number]>; sumX: number; sumY: number; maxY: number }>();
+      for (let t = 0; t < allTris.length; t++) {
+        const tri = allTris[t];
+        const root = find(vertCanon[tri[0]]);
+        let bucket = compMap.get(root);
+        if (!bucket) {
+          bucket = { tris: [], sumX: 0, sumY: 0, maxY: -Infinity };
+          compMap.set(root, bucket);
+        }
+        bucket.tris.push(tri);
+        const ax = allPos[tri[0] * 3];
+        const ay = allPos[tri[0] * 3 + 1];
+        bucket.sumX += ax;
+        bucket.sumY += ay;
+        if (ay > bucket.maxY) bucket.maxY = ay;
+      }
+
+      const bodyP: number[] = [];
+      const bodyN: number[] = [];
+      const bodyU: number[] = [];
+      const leftP: number[] = [];
+      const leftN: number[] = [];
+      const leftU: number[] = [];
+      const rightP: number[] = [];
+      const rightN: number[] = [];
+      const rightU: number[] = [];
+
+      const pushTri = (arrP: number[], arrN: number[], arrU: number[], tri: [number, number, number]) => {
+        for (let k = 0; k < 3; k++) {
+          const vi = tri[k];
+          arrP.push(allPos[vi * 3], allPos[vi * 3 + 1], allPos[vi * 3 + 2]);
+          if (hasNormAll) arrN.push(allNorm[vi * 3], allNorm[vi * 3 + 1], allNorm[vi * 3 + 2]);
+          if (hasUvAll) arrU.push(allUv[vi * 2], allUv[vi * 2 + 1]);
+        }
+      };
+
+      const computeShoulderPivot = (tris: Array<[number, number, number]>, maxY: number, fallback: [number, number, number]): THREE.Vector3 => {
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        let n = 0;
+        const cutY = maxY - 0.085;
+        for (let t = 0; t < tris.length; t++) {
+          const vi = tris[t][0];
+          const y = allPos[vi * 3 + 1];
+          if (y >= cutY) {
+            sx += allPos[vi * 3];
+            sy += y;
+            sz += allPos[vi * 3 + 2];
+            n++;
+          }
+        }
+        if (n === 0) return new THREE.Vector3(...fallback);
+        // Slightly tuck pivot below the very tip of the rounded shoulder so rotation feels ball-joint natural
+        return new THREE.Vector3(sx / n, sy / n - 0.015, sz / n);
+      };
+
+      let leftPivotPos = new THREE.Vector3(-0.368, 0.73, -0.008);
+      let rightPivotPos = new THREE.Vector3(0.368, 0.73, -0.008);
+
+      for (const bucket of compMap.values()) {
+        const count = bucket.tris.length || 1;
+        const cx = bucket.sumX / count;
+        const cy = bucket.sumY / count;
+        if (cx < -0.22 && cy < 0.85) {
+          leftPivotPos = computeShoulderPivot(bucket.tris, bucket.maxY, [-0.368, 0.73, -0.008]);
+          for (const tri of bucket.tris) pushTri(leftP, leftN, leftU, tri);
+        } else if (cx > 0.22 && cy < 0.85) {
+          rightPivotPos = computeShoulderPivot(bucket.tris, bucket.maxY, [0.368, 0.73, -0.008]);
+          for (const tri of bucket.tris) pushTri(rightP, rightN, rightU, tri);
+        } else {
+          for (const tri of bucket.tris) pushTri(bodyP, bodyN, bodyU, tri);
+        }
+      }
+
+      const makeGeo = (pArr: number[], nArr: number[], uArr: number[]) => {
+        const g = new THREE.BufferGeometry();
+        if (pArr.length > 0) {
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
+          if (hasNormAll && nArr.length === pArr.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
+          else g.computeVertexNormals();
+          if (hasUvAll && uArr.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
+        }
+        return g;
+      };
+
       const wrapper = new THREE.Group();
       wrapper.scale.setScalar(scale);
 
       const bodyGroup = new THREE.Group();
+      const bodyGeo = makeGeo(bodyP, bodyN, bodyU);
+      if (bodyGeo.attributes.position) {
+        const bm = new THREE.Mesh(bodyGeo, mat);
+        bm.castShadow = true;
+        bm.receiveShadow = true;
+        bodyGroup.add(bm);
+      }
+
       const lArmPivot = new THREE.Group();
-      lArmPivot.position.set(-0.32, 0.78, 0.04);
+      lArmPivot.position.copy(leftPivotPos);
+      const leftGeo = makeGeo(leftP, leftN, leftU);
+      if (leftGeo.attributes.position) {
+        leftGeo.translate(-leftPivotPos.x, -leftPivotPos.y, -leftPivotPos.z);
+        const lm = new THREE.Mesh(leftGeo, mat);
+        lm.castShadow = true;
+        lm.receiveShadow = true;
+        lArmPivot.add(lm);
+      }
+
       const rArmPivot = new THREE.Group();
-      rArmPivot.position.set(0.32, 0.78, 0.04);
-
-      rawModel.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const mesh = child as THREE.Mesh;
-          const src = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
-          const mat = new THREE.MeshPhysicalMaterial({
-            map: src.map ?? null,
-            color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
-            roughness: 0.14,
-            metalness: 0.06,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.06,
-            envMapIntensity: 1.85,
-            side: THREE.DoubleSide,
-          });
-
-          const { bodyGeo, leftGeo, rightGeo } = splitMeshByArms(mesh, mat);
-          if (bodyGeo.attributes.position) {
-            const bm = new THREE.Mesh(bodyGeo, mat);
-            bm.castShadow = true;
-            bm.receiveShadow = true;
-            bodyGroup.add(bm);
-          }
-          if (leftGeo.attributes.position) {
-            leftGeo.translate(0.32, -0.78, -0.04);
-            const lm = new THREE.Mesh(leftGeo, mat);
-            lm.castShadow = true;
-            lm.receiveShadow = true;
-            lArmPivot.add(lm);
-          }
-          if (rightGeo.attributes.position) {
-            rightGeo.translate(-0.32, -0.78, -0.04);
-            const rm = new THREE.Mesh(rightGeo, mat);
-            rm.castShadow = true;
-            rm.receiveShadow = true;
-            rArmPivot.add(rm);
-          }
-        }
-      });
+      rArmPivot.position.copy(rightPivotPos);
+      const rightGeo = makeGeo(rightP, rightN, rightU);
+      if (rightGeo.attributes.position) {
+        rightGeo.translate(-rightPivotPos.x, -rightPivotPos.y, -rightPivotPos.z);
+        const rm = new THREE.Mesh(rightGeo, mat);
+        rm.castShadow = true;
+        rm.receiveShadow = true;
+        rArmPivot.add(rm);
+      }
 
       const inner = new THREE.Group();
       inner.position.set(-center.x, -box.min.y, -center.z);
@@ -515,7 +587,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       wrapper.add(inner);
 
       const containerGroup = new THREE.Group();
-      containerGroup.position.set(0, 0.28, 0);
+      containerGroup.position.set(0, 0.36, 0);
       containerGroup.add(wrapper);
       scene.add(containerGroup);
 
@@ -685,8 +757,14 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
+      const delta = clock.getDelta();
+      const t = clock.elapsedTime;
       const p = clamp(progressRef.current, 0, 1);
+
+      if (!prefersReduced) {
+        sky.update(t);
+        water.update(delta);
+      }
 
       const reveals = [
         smoothstep(0.10, 0.19, p),
@@ -757,15 +835,15 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       if (eveRoot) {
         eveRoot.rotation.y += (targetYaw - eveRoot.rotation.y) * 0.07;
         eveRoot.rotation.z += (targetTiltZ - eveRoot.rotation.z) * 0.07;
-        eveRoot.position.y = prefersReduced ? 0.28 : 0.28 + Math.sin(t * 1.8) * 0.085;
+        eveRoot.position.y = prefersReduced ? 0.36 : 0.36 + Math.sin(t * 1.8) * 0.085;
       }
       if (eveLeftArm) {
-        eveLeftArm.rotation.z = -smoothArmL * 0.78;
-        eveLeftArm.rotation.x = -smoothArmL * 0.32;
+        eveLeftArm.rotation.z = -smoothArmL * 0.88;
+        eveLeftArm.rotation.x = -smoothArmL * 0.36;
       }
       if (eveRightArm) {
-        eveRightArm.rotation.z = smoothArmR * 0.78;
-        eveRightArm.rotation.x = -smoothArmR * 0.32;
+        eveRightArm.rotation.z = smoothArmR * 0.88;
+        eveRightArm.rotation.x = -smoothArmR * 0.36;
       }
 
       // Camera spline + slow, un-rushed, silky cinematic glide with wind/force into EVE's visor (0.86..0.99)
@@ -845,6 +923,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
+      sky.dispose();
+      water.dispose();
       renderer.dispose();
       streakGeo.dispose();
       streakMat.dispose();
@@ -857,15 +937,10 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
   return (
     <>
-      {/* Cotton-Candy Pastel Mesh Background + 3 Soft Slow-Drifting Blurred Orbs */}
+      {/* Cotton-Candy Pastel Sky Background + 3 Soft Slow-Drifting Blurred Orbs (Homepage only) */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
-        style={{
-          backgroundColor: '#f7fbfc',
-          backgroundImage:
-            'radial-gradient(at 8% 12%, rgba(157, 249, 239, 0.45) 0px, transparent 50%), radial-gradient(at 92% 10%, rgba(255, 168, 182, 0.42) 0px, transparent 52%), radial-gradient(at 80% 55%, rgba(81, 226, 245, 0.30) 0px, transparent 50%), radial-gradient(at 12% 88%, rgba(237, 247, 86, 0.28) 0px, transparent 50%), radial-gradient(at 52% 95%, rgba(162, 128, 137, 0.22) 0px, transparent 55%)',
-        }}
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden hero-cotton-candy-bg"
       >
         <div
           className="auth-orb-a absolute -top-20 -left-16 w-[440px] h-[440px] rounded-full opacity-40"

@@ -228,14 +228,7 @@ export default function App() {
       <div className="relative min-h-screen">
         <Suspense
           fallback={
-            <div
-              className="fixed inset-0 z-0 pointer-events-none"
-              style={{
-                backgroundColor: '#f7fbfc',
-                backgroundImage:
-                  'radial-gradient(at 8% 12%, rgba(157, 249, 239, 0.45) 0px, transparent 50%), radial-gradient(at 92% 10%, rgba(255, 168, 182, 0.42) 0px, transparent 52%), radial-gradient(at 80% 55%, rgba(81, 226, 245, 0.30) 0px, transparent 50%), radial-gradient(at 12% 88%, rgba(237, 247, 86, 0.28) 0px, transparent 50%), radial-gradient(at 52% 95%, rgba(162, 128, 137, 0.22) 0px, transparent 55%)',
-              }}
-            />
+            <div className="fixed inset-0 z-0 pointer-events-none hero-cotton-candy-bg" />
           }
         >
           <EmbedFlow3DScene scrollProgress={landingProgress} authMode={isAuthOpen} />
@@ -286,7 +279,7 @@ export default function App() {
           label={burstLabel}
           onComplete={handleBurstComplete}
         />
-        <div className="min-h-screen flex flex-col bg-transparent text-[#161925] relative workspace-reveal">
+        <div className="min-h-screen flex flex-col bg-white text-slate-900 relative workspace-reveal">
           <TopNav
             mode="admin"
             user={admin}
@@ -341,7 +334,7 @@ export default function App() {
         label={burstLabel}
         onComplete={handleBurstComplete}
       />
-      <div className="min-h-screen flex flex-col bg-transparent text-[#161925] relative workspace-reveal">
+      <div className="min-h-screen flex flex-col bg-white text-slate-900 relative workspace-reveal">
         <TopNav
           mode="client"
           user={owner}

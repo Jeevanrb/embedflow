@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { FloatingGlassCards } from './hero/FloatingGlassCards';
 
 interface LandingShowcaseProps {
   onProgressChange: (progress: number) => void;
@@ -144,6 +145,9 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
           <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </header>
+
+      {/* 3 GENTLY BOBBING FROSTED-GLASS UI BADGES (Chat, Analytics, AI) */}
+      <FloatingGlassCards visible={activeIndex === 0} />
 
       {/* RIGHT-EDGE MINIMAL SCROLL DOTS */}
       <aside className="fixed right-5 sm:right-8 top-1/2 -translate-y-1/2 z-40 hidden sm:flex flex-col items-center gap-3">
