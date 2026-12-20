@@ -824,13 +824,33 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     let walleEyesBone: THREE.Object3D | null = null;
     let walleLeftArmBone: THREE.Object3D | null = null;
     let walleRightArmBone: THREE.Object3D | null = null;
+    let wallePupilLeft: THREE.Object3D | null = null;
+    let wallePupilRight: THREE.Object3D | null = null;
+    let wallePupilBaseL = new THREE.Vector3(-0.165, 2.26, 0.53);
+    let wallePupilBaseR = new THREE.Vector3(0.165, 2.26, 0.53);
     const walleIdleTracked = new Set<string>();
-    const walleRestEuler = new Map<string, THREE.Euler>();
+    const walleRestQuat = new Map<string, THREE.Quaternion>();
     let smoothAim = 0;
-    let smoothLookX = 0;
-    let smoothLookY = 0;
     let smoothPointL = 0;
     let smoothPointR = 0;
+    let smoothPupilX = 0;
+    let smoothPupilY = 0;
+    const _worldAxisZ = new THREE.Vector3(0, 0, 1);
+    const _worldAxisX = new THREE.Vector3(1, 0, 0);
+    const _qTemp = new THREE.Quaternion();
+    const _parentQ = new THREE.Quaternion();
+    const _boneWorldQ = new THREE.Quaternion();
+
+    // Rotate any rigged bone cleanly around a WORLD-SPACE axis (immune to flipped/oblique rest quaternions)
+    const rotateBoneWorldAxis = (bone: THREE.Object3D | null, axis: THREE.Vector3, angle: number) => {
+      if (!bone || !bone.parent || Math.abs(angle) < 0.0001) return;
+      bone.parent.updateWorldMatrix(true, false);
+      bone.parent.getWorldQuaternion(_parentQ);
+      bone.getWorldQuaternion(_boneWorldQ);
+      _qTemp.setFromAxisAngle(axis, angle);
+      _boneWorldQ.premultiply(_qTemp);
+      bone.quaternion.copy(_parentQ.invert().multiply(_boneWorldQ));
+    };
 
     // Enhance a texture's color saturation, contrast & brightness via offscreen canvas
     const enhanceTextureVibrancy = (tex: THREE.Texture | null, filterCss: string) => {
@@ -876,13 +896,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         model.position.z -= scaledCenter.z;
         model.position.y -= scaledBox.min.y;
 
-        // Grab rigged bones so WALL-E can look with his eyes & point hands toward features
+        // Grab rigged arm bones (world-space rotation handles bone_066's 180-deg rest quaternion cleanly)
         walleNeckBone = model.getObjectByName('bone_019') ?? null;
         walleEyesBone = model.getObjectByName('bone_024') ?? null;
-        walleLeftArmBone = model.getObjectByName('bone_052') ?? null;
-        walleRightArmBone = model.getObjectByName('bone_066') ?? null;
+        walleLeftArmBone = model.getObjectByName('bone_052') ?? null;  // +X side (viewer's right)
+        walleRightArmBone = model.getObjectByName('bone_066') ?? null; // -X side (viewer's left)
         [walleNeckBone, walleEyesBone, walleLeftArmBone, walleRightArmBone].forEach((b) => {
-          if (b) walleRestEuler.set(b.name, b.rotation.clone());
+          if (b) walleRestQuat.set(b.name, b.quaternion.clone());
         });
 
         // Enhance WALL-E's colors, texture saturation, PBR sheen & glossy glass eye lenses
@@ -946,6 +966,61 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         const wrapper = new THREE.Group();
         wrapper.position.set(0, 0.02, 0);
         wrapper.add(model);
+
+        // Attach crisp glowing eyeball pupils flush on WALL-E's two binocular lenses
+        // ONLY these two pupils follow the mouse pointer direction!
+        model.updateMatrixWorld(true);
+        let lensBox: THREE.Box3 | null = null;
+        model.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const m = (child as THREE.Mesh).material;
+            const matName = Array.isArray(m)
+              ? m.map((x) => x.name).join(' ').toLowerCase()
+              : (m?.name || '').toLowerCase();
+            if (matName.includes('lens')) {
+              const b = new THREE.Box3().setFromObject(child);
+              lensBox = lensBox ? lensBox.union(b) : b;
+            }
+          }
+        });
+
+        const makePupilGroup = () => {
+          const g = new THREE.Group();
+          const iris = new THREE.Mesh(
+            new THREE.CircleGeometry(0.068, 24),
+            new THREE.MeshBasicMaterial({ color: '#0284c7' }),
+          );
+          const pupil = new THREE.Mesh(
+            new THREE.CircleGeometry(0.044, 24),
+            new THREE.MeshBasicMaterial({ color: '#020617' }),
+          );
+          pupil.position.z = 0.002;
+          const shine = new THREE.Mesh(
+            new THREE.CircleGeometry(0.016, 16),
+            new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+          );
+          shine.position.set(-0.019, 0.021, 0.004);
+          g.add(iris, pupil, shine);
+          return g;
+        };
+
+        if (lensBox) {
+          const lb = lensBox as THREE.Box3;
+          const c = new THREE.Vector3();
+          const sz = new THREE.Vector3();
+          lb.getCenter(c);
+          lb.getSize(sz);
+          const eyeSpread = Math.max(0.14, sz.x * 0.28);
+          wallePupilBaseL = new THREE.Vector3(c.x - eyeSpread, c.y, lb.max.z + 0.025);
+          wallePupilBaseR = new THREE.Vector3(c.x + eyeSpread, c.y, lb.max.z + 0.025);
+        }
+
+        wallePupilLeft = makePupilGroup();
+        wallePupilRight = makePupilGroup();
+        wallePupilLeft.position.copy(wallePupilBaseL);
+        wallePupilRight.position.copy(wallePupilBaseR);
+        wrapper.add(wallePupilLeft, wallePupilRight);
+
         scene.add(wrapper);
 
         customBotRoot = wrapper;
@@ -1248,38 +1323,59 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
       bot.root.rotation.y += (targetBotYaw - bot.root.rotation.y) * 0.08;
       if (customBotRoot) {
-        // Subtle natural body turn & lean toward the revealing feature
-        customBotRoot.rotation.y += (targetBotYaw * 0.85 - customBotRoot.rotation.y) * 0.08;
-        customBotRoot.rotation.x += (-targetEyeY * 1.1 - customBotRoot.rotation.x) * 0.08;
-        customBotRoot.rotation.z += (-targetBotYaw * 0.09 - customBotRoot.rotation.z) * 0.08;
-        customBotRoot.position.x += (targetBotYaw * 0.22 - customBotRoot.position.x) * 0.06;
+        // Calm, grounded upright stance — ZERO mouse sensitivity on body, neck, or arms!
+        const featureYaw = authModeRef.current || p >= 0.88 || p < 0.12 ? 0 : targetBotYaw * 0.55;
+        smoothAim += (featureYaw - smoothAim) * 0.07;
+        customBotRoot.rotation.set(0, smoothAim, 0);
+        customBotRoot.position.x = 0;
 
-        // Bulletproof drift-free skeletal look & hand pointing on top of WALE_Idle
-        smoothAim += (targetBotYaw - smoothAim) * 0.08;
-        smoothLookX += (targetEyeX - smoothLookX) * 0.1;
-        smoothLookY += (targetEyeY - smoothLookY) * 0.1;
-        const targetPL = Math.max(0, -targetBotYaw) * 1.45;
-        const targetPR = Math.max(0, targetBotYaw) * 1.45;
-        smoothPointL += (targetPL - smoothPointL) * 0.09;
-        smoothPointR += (targetPR - smoothPointR) * 0.09;
+        // Point ONLY the matching hand toward the revealing feature; keep the other hand neutral!
+        // Viewer's left features (p: 0.12..0.52) -> bone_066 (-X arm).
+        // Viewer's right features (p: 0.52..0.88) -> bone_052 (+X arm).
+        const isLeftFeature = !authModeRef.current && p >= 0.12 && p < 0.52;
+        const isRightFeature = !authModeRef.current && p >= 0.52 && p < 0.88;
+        const targetPL = isLeftFeature ? 1.0 : 0.0;
+        const targetPR = isRightFeature ? 1.0 : 0.0;
+        smoothPointL += (targetPL - smoothPointL) * 0.08;
+        smoothPointR += (targetPR - smoothPointR) * 0.08;
 
-        const applyBoneDelta = (bone: THREE.Object3D | null, dx: number, dy: number, dz: number) => {
-          if (!bone) return;
-          if (!walleIdleTracked.has(bone.name)) {
-            const rest = walleRestEuler.get(bone.name);
-            if (rest) bone.rotation.copy(rest);
-          }
-          bone.rotation.x += dx;
-          bone.rotation.y += dy;
-          bone.rotation.z += dz;
-        };
+        // Reset untracked bones if needed (all 4 are tracked by WALE_Idle, so mixer resets them each frame)
+        if (walleRightArmBone && !walleIdleTracked.has(walleRightArmBone.name)) {
+          const r = walleRestQuat.get(walleRightArmBone.name);
+          if (r) walleRightArmBone.quaternion.copy(r);
+        }
+        if (walleLeftArmBone && !walleIdleTracked.has(walleLeftArmBone.name)) {
+          const r = walleRestQuat.get(walleLeftArmBone.name);
+          if (r) walleLeftArmBone.quaternion.copy(r);
+        }
 
-        applyBoneDelta(walleNeckBone, -smoothLookY * 2.0, smoothAim * 0.48, 0);
-        applyBoneDelta(walleEyesBone, -smoothLookY * 2.8, smoothLookX * 3.8, 0);
-        // Viewer's left (-X arm): raise & point out to Features 1 & 2
-        applyBoneDelta(walleRightArmBone, -smoothPointL * 0.65, 0, -smoothPointL * 0.55);
-        // Viewer's right (+X arm): raise & point out to Features 3 & 4
-        applyBoneDelta(walleLeftArmBone, -smoothPointR * 0.65, 0, smoothPointR * 0.55);
+        // World-space axis rotations: cleanly lifts arm outward (+Y/-X or +Y/+X) & slightly forward
+        if (smoothPointL > 0.005) {
+          rotateBoneWorldAxis(walleRightArmBone, _worldAxisZ, -smoothPointL * 0.62);
+          rotateBoneWorldAxis(walleRightArmBone, _worldAxisX, -smoothPointL * 0.22);
+        }
+        if (smoothPointR > 0.005) {
+          rotateBoneWorldAxis(walleLeftArmBone, _worldAxisZ, smoothPointR * 0.62);
+          rotateBoneWorldAxis(walleLeftArmBone, _worldAxisX, -smoothPointR * 0.22);
+        }
+
+        // ONLY the two eyeball pupils smoothly track the mouse pointer direction!
+        smoothPupilX += (pointerX * 0.036 - smoothPupilX) * 0.16;
+        smoothPupilY += (-pointerY * 0.028 - smoothPupilY) * 0.16;
+        if (wallePupilLeft) {
+          wallePupilLeft.position.set(
+            wallePupilBaseL.x + smoothPupilX,
+            wallePupilBaseL.y + smoothPupilY,
+            wallePupilBaseL.z,
+          );
+        }
+        if (wallePupilRight) {
+          wallePupilRight.position.set(
+            wallePupilBaseR.x + smoothPupilX,
+            wallePupilBaseR.y + smoothPupilY,
+            wallePupilBaseR.z,
+          );
+        }
       }
       bot.head.rotation.y += (targetEyeX * 2.2 - bot.head.rotation.y) * 0.08;
       bot.head.rotation.x += (-targetEyeY * 1.4 - bot.head.rotation.x) * 0.08;
