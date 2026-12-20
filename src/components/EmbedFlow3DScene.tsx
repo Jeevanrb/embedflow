@@ -746,8 +746,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#e8eeff');
-    scene.fog = new THREE.FogExp2('#dde6ff', 0.02);
+    scene.background = new THREE.Color('#ece8ff');
+    scene.fog = new THREE.FogExp2('#e8e3ff', 0.016);
 
     // Real studio environment reflections so all metals, clearcoat panels & glass eyes genuinely SHINE
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -756,28 +756,28 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
-    camera.position.set(0, 2.25, 9.4);
+    camera.position.set(0.35, 2.35, 8.6);
 
-    // Vivid OLED-bright studio lighting
-    scene.add(new THREE.HemisphereLight('#ffffff', '#8fa6ff', 1.85));
-    const keyLight = new THREE.DirectionalLight('#fffef8', 2.35);
+    // Crisp studio lighting for clean, vivid WALL-E & reflective floor
+    scene.add(new THREE.HemisphereLight('#ffffff', '#b4a5fb', 2.0));
+    const keyLight = new THREE.DirectionalLight('#fffef8', 2.45);
     keyLight.position.set(6, 12, 10);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#a5b4fc', 1.65);
+    const rimLight = new THREE.DirectionalLight('#c4b5fd', 1.85);
     rimLight.position.set(-10, 7, -8);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight('#e0f2fe', 0.95);
+    const fillLight = new THREE.DirectionalLight('#ede9fe', 1.1);
     fillLight.position.set(-6, 4, 12);
     scene.add(fillLight);
 
-    // Warm studio accent light to make WALL-E's yellow paint & glass eyes pop vibrantly
-    const heroAccent = new THREE.PointLight('#fff6d6', 2.4, 9.5);
-    heroAccent.position.set(1.2, 3.2, 3.6);
+    // Warm studio accent light to make WALL-E's yellow paint & glass lenses pop cleanly
+    const heroAccent = new THREE.PointLight('#fff9e6', 2.6, 10.5);
+    heroAccent.position.set(1.2, 3.2, 3.8);
     scene.add(heroAccent);
 
-    // Undulating Satin Periwinkle Mountains
+    // Undulating Satin Pastel Lavender Hills
     const hillGeo = new THREE.PlaneGeometry(120, 62, 84, 48);
     hillGeo.rotateX(-Math.PI / 2);
     const posAttr = hillGeo.attributes.position as THREE.BufferAttribute;
@@ -794,23 +794,78 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     hillGeo.computeVertexNormals();
     const hills = new THREE.Mesh(
       hillGeo,
-      new THREE.MeshStandardMaterial({ color: '#b9c8f5', roughness: 0.62, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ color: '#cbc2f8', roughness: 0.58, metalness: 0.08 }),
     );
     hills.position.set(0, -0.35, -24);
     scene.add(hills);
 
-    // Reflective frosted floor & subtle grid
+    // Sleek reflective frosted-lavender studio floor & delicate grid
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(140, 140).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: '#ced9f8', roughness: 0.34, metalness: 0.12 }),
+      new THREE.MeshPhysicalMaterial({
+        color: '#e5e0ff',
+        roughness: 0.18,
+        metalness: 0.1,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.14,
+      }),
     );
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(90, 36, '#7f93de', '#a4b5ec');
+    const grid = new THREE.GridHelper(90, 36, '#8b7cf6', '#c4b5fd');
     grid.position.y = 0.015;
     (grid.material as THREE.Material).transparent = true;
-    (grid.material as THREE.Material).opacity = 0.28;
+    (grid.material as THREE.Material).opacity = 0.22;
     scene.add(grid);
+
+    // Luminous studio halo rings & floating glass orbs framing WALL-E (matching hero studio aesthetic)
+    const floorRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.75, 1.82, 72).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+      }),
+    );
+    floorRing.position.set(0, 0.028, 0);
+    scene.add(floorRing);
+
+    const orbitRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.65, 0.016, 16, 96),
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.52,
+      }),
+    );
+    orbitRing.position.set(0, 1.45, -0.15);
+    orbitRing.rotation.set(Math.PI * 0.44, 0.18, -0.12);
+    scene.add(orbitRing);
+
+    const ambientOrbs: Array<{ mesh: THREE.Mesh; baseY: number; phase: number }> = [];
+    const orbCoords: Array<[number, number, number, number]> = [
+      [-2.8, 3.2, -2.1, 0.14],
+      [2.9, 3.4, -1.8, 0.13],
+      [3.4, 1.15, 0.5, 0.11],
+      [-3.2, 1.3, 0.4, 0.1],
+    ];
+    orbCoords.forEach(([ox, oy, oz, r], idx) => {
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 24, 24),
+        new THREE.MeshPhysicalMaterial({
+          color: '#c4b5fd',
+          emissive: '#8b5cf6',
+          emissiveIntensity: 0.3,
+          roughness: 0.12,
+          metalness: 0.1,
+          clearcoat: 1.0,
+        }),
+      );
+      orb.position.set(ox, oy, oz);
+      scene.add(orb);
+      ambientOrbs.push({ mesh: orb, baseY: oy, phase: idx * 1.4 });
+    });
 
     // CENTRAL 3D BOT standing DIRECTLY on the ground (no cubical pedestal!)
     // Drop your exact sculpted model at public/models/central-bot.glb to swap it in automatically.
@@ -826,17 +881,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     let walleLeftHandBone: THREE.Object3D | null = null;
     let walleRightArmBone: THREE.Object3D | null = null;
     let walleRightHandBone: THREE.Object3D | null = null;
-    let wallePupilLeft: THREE.Object3D | null = null;
-    let wallePupilRight: THREE.Object3D | null = null;
-    let wallePupilBaseL = new THREE.Vector3(-0.165, 2.26, 0.53);
-    let wallePupilBaseR = new THREE.Vector3(0.165, 2.26, 0.53);
     const walleIdleTracked = new Set<string>();
     const walleRestQuat = new Map<string, THREE.Quaternion>();
     let smoothAim = 0;
     let smoothPointL = 0;
     let smoothPointR = 0;
-    let smoothPupilX = 0;
-    let smoothPupilY = 0;
     const smoothTargetL = new THREE.Vector3(-4.1, 2.05, -0.7);
     const smoothTargetR = new THREE.Vector3(4.1, 2.05, -0.7);
     const _shoulderPos = new THREE.Vector3();
@@ -947,30 +996,30 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
               const name = (mat.name || '').toLowerCase();
 
               if (name.includes('lens')) {
-                mat.color.set('#d8f3ff');
-                mat.roughness = 0.04;
+                mat.color.set('#e0f4ff');
+                mat.roughness = 0.03;
                 mat.metalness = 0.94;
-                mat.envMapIntensity = 2.55;
-                mat.emissive = new THREE.Color('#38bdf8');
-                mat.emissiveIntensity = 0.45;
+                mat.envMapIntensity = 2.65;
+                mat.emissive = new THREE.Color('#0ea5e9');
+                mat.emissiveIntensity = 0.22;
               } else if (name.includes('body')) {
                 if (mat.map && !processedMaps.has(mat.map)) {
                   processedMaps.add(mat.map);
-                  enhanceTextureVibrancy(mat.map, 'saturate(1.55) contrast(1.14) brightness(1.08)');
+                  enhanceTextureVibrancy(mat.map, 'saturate(1.48) contrast(1.16) brightness(1.15)');
                 }
-                mat.color.offsetHSL(0, 0.22, 0.08);
-                mat.roughness = 0.29;
-                mat.metalness = 0.34;
-                mat.envMapIntensity = 1.78;
+                mat.color.offsetHSL(0, 0.24, 0.1);
+                mat.roughness = 0.26;
+                mat.metalness = 0.32;
+                mat.envMapIntensity = 1.85;
               } else {
                 if (mat.map && !processedMaps.has(mat.map)) {
                   processedMaps.add(mat.map);
-                  enhanceTextureVibrancy(mat.map, 'saturate(1.30) contrast(1.12) brightness(1.08)');
+                  enhanceTextureVibrancy(mat.map, 'saturate(1.22) contrast(1.14) brightness(1.14)');
                 }
-                mat.color.offsetHSL(0, 0.08, 0.09);
-                mat.roughness = 0.28;
+                mat.color.offsetHSL(0, 0.06, 0.11);
+                mat.roughness = 0.25;
                 mat.metalness = 0.62;
-                mat.envMapIntensity = 1.85;
+                mat.envMapIntensity = 1.9;
               }
               mat.needsUpdate = true;
             });
@@ -993,61 +1042,6 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         const wrapper = new THREE.Group();
         wrapper.position.set(0, 0.02, 0);
         wrapper.add(model);
-
-        // Attach crisp glowing eyeball pupils flush on WALL-E's two binocular lenses
-        // ONLY these two pupils follow the mouse pointer direction!
-        model.updateMatrixWorld(true);
-        let lensBox: THREE.Box3 | null = null;
-        model.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const m = (child as THREE.Mesh).material;
-            const matName = Array.isArray(m)
-              ? m.map((x) => x.name).join(' ').toLowerCase()
-              : (m?.name || '').toLowerCase();
-            if (matName.includes('lens')) {
-              const b = new THREE.Box3().setFromObject(child);
-              lensBox = lensBox ? lensBox.union(b) : b;
-            }
-          }
-        });
-
-        const makePupilGroup = () => {
-          const g = new THREE.Group();
-          const iris = new THREE.Mesh(
-            new THREE.CircleGeometry(0.068, 24),
-            new THREE.MeshBasicMaterial({ color: '#0284c7' }),
-          );
-          const pupil = new THREE.Mesh(
-            new THREE.CircleGeometry(0.044, 24),
-            new THREE.MeshBasicMaterial({ color: '#020617' }),
-          );
-          pupil.position.z = 0.002;
-          const shine = new THREE.Mesh(
-            new THREE.CircleGeometry(0.016, 16),
-            new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-          );
-          shine.position.set(-0.019, 0.021, 0.004);
-          g.add(iris, pupil, shine);
-          return g;
-        };
-
-        if (lensBox) {
-          const lb = lensBox as THREE.Box3;
-          const c = new THREE.Vector3();
-          const sz = new THREE.Vector3();
-          lb.getCenter(c);
-          lb.getSize(sz);
-          const eyeSpread = Math.max(0.14, sz.x * 0.28);
-          wallePupilBaseL = new THREE.Vector3(c.x - eyeSpread, c.y, lb.max.z + 0.025);
-          wallePupilBaseR = new THREE.Vector3(c.x + eyeSpread, c.y, lb.max.z + 0.025);
-        }
-
-        wallePupilLeft = makePupilGroup();
-        wallePupilRight = makePupilGroup();
-        wallePupilLeft.position.copy(wallePupilBaseL);
-        wallePupilRight.position.copy(wallePupilBaseR);
-        wrapper.add(wallePupilLeft, wallePupilRight);
-
         scene.add(wrapper);
 
         customBotRoot = wrapper;
@@ -1187,24 +1181,24 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     let rafId = 0;
     const clock = new THREE.Clock();
-    // Start FAR & WIDE showing the serene landscape & lonely tracked bot centered on its pedestal
-    const curPos = new THREE.Vector3(0, 4.6, 17.8);
-    const curLook = new THREE.Vector3(0, 1.85, 0);
-    let curFov = 42;
+    // Start framing WALL-E cleanly on the right like a studio showcase hero
+    const curPos = new THREE.Vector3(-1.45, 2.35, 8.8);
+    const curLook = new THREE.Vector3(-1.15, 1.35, 0);
+    let curFov = 40;
     let curRoll = 0;
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
 
-    // Cinema-grade spline camera tracks: FAR establishing shot -> sweeping DOLLY-IN -> orbits -> grand pullback
+    // Cinema-grade spline camera tracks: Hero -> sweeping DOLLY-IN -> orbits -> WIDE pullback
     const camCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(0.0, 4.6, 17.8),   // 0: Hero FAR wide establishing shot
-        new THREE.Vector3(-5.8, 2.3, 6.4),   // 1: Connect Website — dramatic dolly-in left 3/4 orbit
-        new THREE.Vector3(-4.9, 3.8, 2.9),   // 2: Knowledge Base — elevated over-the-shoulder dolly
-        new THREE.Vector3(0.0, 4.5, 5.2),    // (mid-arc sky bridge over central bot)
-        new THREE.Vector3(5.3, 3.55, 3.5),   // 3: 3D Bot Studio — graceful right orbit
-        new THREE.Vector3(6.0, 2.1, 6.8),    // 4: One-Line Embed — dynamic low right angle
-        new THREE.Vector3(0.0, 4.35, 13.0),  // 5: Grand symmetrical pullback (all 4 features connected)
+        new THREE.Vector3(-1.45, 2.35, 8.8),  // 0: Hero studio framing (WALL-E right, text left)
+        new THREE.Vector3(-5.8, 2.3, 6.4),    // 1: Connect Website — dolly-in left 3/4 orbit
+        new THREE.Vector3(-4.9, 3.8, 2.9),    // 2: Knowledge Base — elevated over-the-shoulder dolly
+        new THREE.Vector3(0.0, 4.5, 5.2),     // (mid-arc sky bridge over central bot)
+        new THREE.Vector3(5.3, 3.55, 3.5),    // 3: 3D Bot Studio — graceful right orbit
+        new THREE.Vector3(6.0, 2.1, 6.8),     // 4: One-Line Embed — dynamic low right angle
+        new THREE.Vector3(0.0, 5.1, 16.5),    // 5: Grand WIDE pullback (all 4 features + neutral bot)
       ],
       false,
       'centripetal',
@@ -1213,13 +1207,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     const lookCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(0.0, 1.85, 0.0),    // 0: Bot's eyes
+        new THREE.Vector3(-1.15, 1.35, 0.0),  // 0: Hero framing (places WALL-E cleanly on right)
         new THREE.Vector3(-2.4, 2.0, -0.45),  // 1: Bot pointing arm -> Infinity Loop
         new THREE.Vector3(-1.6, 2.5, -2.5),   // 2: Knowledge Base Network Hub
         new THREE.Vector3(0.0, 1.9, -1.6),    // (mid-arc bridge)
         new THREE.Vector3(1.8, 2.55, -2.5),   // 3: Waving Studio Bot
         new THREE.Vector3(2.55, 1.95, -0.45), // 4: One-Line Embed < / > node
-        new THREE.Vector3(0.0, 1.85, -1.2),   // 5: Full constellation center
+        new THREE.Vector3(0.0, 1.75, -1.3),   // 5: Full constellation center
       ],
       false,
       'centripetal',
@@ -1236,25 +1230,33 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         botMixer.update(dt);
       }
 
-      // Reveal windows for the 4 features (each appears smoothly on its scroll)
-      // 0.00..0.12 = Hero (Bot ONLY, no features, no lines)
-      // 0.12..0.32 = Scroll 1: Connect Website + line 1
-      // 0.32..0.52 = Scroll 2: Knowledge Base + line 2
-      // 0.52..0.72 = Scroll 3: 3D Bot Studio + line 3
-      // 0.72..0.92 = Scroll 4: One-Line Embed + line 4 (all 4 arranged around central bot!)
-      // 0.92..1.00 = Scroll 5: Login / Register frosted popup
+      // Reveal windows for the 4 features + wide pullback (0.78..0.87) + slow eye-dive (0.87..0.99)
       const reveals = [
-        smoothstep(0.11, 0.21, p),
-        smoothstep(0.31, 0.41, p),
-        smoothstep(0.51, 0.61, p),
-        smoothstep(0.71, 0.81, p),
+        smoothstep(0.10, 0.19, p),
+        smoothstep(0.27, 0.36, p),
+        smoothstep(0.44, 0.53, p),
+        smoothstep(0.61, 0.70, p),
       ];
       const lineDraws = [
-        smoothstep(0.17, 0.3, p),
-        smoothstep(0.37, 0.5, p),
-        smoothstep(0.57, 0.7, p),
-        smoothstep(0.77, 0.89, p),
+        smoothstep(0.15, 0.26, p),
+        smoothstep(0.32, 0.43, p),
+        smoothstep(0.49, 0.60, p),
+        smoothstep(0.66, 0.77, p),
       ];
+
+      // Subtle floating studio orbs & orbital halo motion
+      if (!prefersReduced) {
+        orbitRing.rotation.z = t * 0.22;
+        ambientOrbs.forEach((o) => {
+          o.mesh.position.y = o.baseY + Math.sin(t * 1.1 + o.phase) * 0.14;
+        });
+      }
+      const showStudioAccents = !authModeRef.current && p < 0.88;
+      floorRing.visible = showStudioAccents;
+      orbitRing.visible = showStudioAccents;
+      ambientOrbs.forEach((o) => {
+        o.mesh.visible = showStudioAccents;
+      });
 
       // When Login/Auth mode is active, hide all 4 feature nodes & connector lines cleanly
       // so ONLY the serene luminous backdrop sits behind the Login card.
@@ -1311,62 +1313,53 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       let targetEyeX = pointerX * 0.055;
       let targetEyeY = -pointerY * 0.04;
 
-      if (authModeRef.current || p >= 0.88) {
-        // Final panoramic & login pose: proud welcoming front pose, eyes look at viewer
-        targetBotYaw = Math.sin(t * 0.6) * 0.08;
-        targetLeftArmX = -0.35;
-        targetRightArmX = -0.35;
-        targetEyeX = pointerX * 0.045;
-        targetEyeY = -pointerY * 0.03;
-      } else if (p >= 0.72) {
+      if (authModeRef.current || p >= 0.78) {
+        // Wide pullback & eye-dive: BOTH hands return cleanly to neutral original position
+        targetBotYaw = 0;
+        targetLeftArmX = 0;
+        targetRightArmX = 0;
+      } else if (p >= 0.62) {
         // Point & look right at Feature 4 (One-Line Embed)
         targetBotYaw = 0.52;
         targetRightArmZ = 1.15;
         targetRightArmX = -0.35;
-        targetEyeX = 0.085;
-        targetEyeY = 0.015;
-      } else if (p >= 0.52) {
+      } else if (p >= 0.45) {
         // Point & look back-right at Feature 3 (3D Bot Studio)
         targetBotYaw = 0.36;
         targetRightArmZ = 1.45;
         targetRightArmX = -0.65;
-        targetEyeX = 0.075;
-        targetEyeY = 0.05;
-      } else if (p >= 0.32) {
+      } else if (p >= 0.28) {
         // Point & look back-left at Feature 2 (Knowledge Base)
         targetBotYaw = -0.36;
         targetLeftArmZ = -1.45;
         targetLeftArmX = -0.65;
-        targetEyeX = -0.075;
-        targetEyeY = 0.05;
-      } else if (p >= 0.12) {
+      } else if (p >= 0.11) {
         // Point & look left at Feature 1 (Connect Website)
         targetBotYaw = -0.52;
         targetLeftArmZ = -1.15;
         targetLeftArmX = -0.35;
-        targetEyeX = -0.085;
-        targetEyeY = 0.015;
       }
 
       bot.root.rotation.y += (targetBotYaw - bot.root.rotation.y) * 0.08;
       if (customBotRoot) {
-        // Calm, grounded upright stance — ZERO mouse sensitivity on body, neck, or arms!
-        const featureYaw = authModeRef.current || p >= 0.88 || p < 0.12 ? 0 : targetBotYaw * 0.55;
+        // Calm, grounded upright stance — ZERO mouse sensitivity on body, neck, eyes, or arms!
+        const featureYaw = authModeRef.current || p >= 0.78 || p < 0.11 ? 0 : targetBotYaw * 0.52;
         smoothAim += (featureYaw - smoothAim) * 0.07;
         customBotRoot.rotation.set(0, smoothAim, 0);
         customBotRoot.position.x = 0;
 
-        // Point ONLY the matching hand toward the revealing feature; keep the other hand neutral!
-        // Viewer's left features (p: 0.12..0.52) -> bone_066 (-X arm).
-        // Viewer's right features (p: 0.52..0.88) -> bone_052 (+X arm).
-        const isLeftFeature = !authModeRef.current && p >= 0.12 && p < 0.52;
-        const isRightFeature = !authModeRef.current && p >= 0.52 && p < 0.88;
+        // STRICT one-hand pointing:
+        // Left-side features (0.11..0.45): ONLY left arm active; right arm stays neutral (0).
+        // Right-side features (0.45..0.78): ONLY right arm active; left arm returns to neutral (0).
+        // Wide pullback & eye-dive (>= 0.78): BOTH hands return to original neutral pose (0).
+        const isLeftFeature = !authModeRef.current && p >= 0.11 && p < 0.45;
+        const isRightFeature = !authModeRef.current && p >= 0.45 && p < 0.78;
         const targetPL = isLeftFeature ? 1.0 : 0.0;
         const targetPR = isRightFeature ? 1.0 : 0.0;
-        smoothPointL += (targetPL - smoothPointL) * 0.08;
-        smoothPointR += (targetPR - smoothPointR) * 0.08;
+        smoothPointL += (targetPL - smoothPointL) * 0.085;
+        smoothPointR += (targetPR - smoothPointR) * 0.085;
 
-        // Reset untracked bones if needed (all 4 are tracked by WALE_Idle, so mixer resets them each frame)
+        // Reset untracked bones if needed
         if (walleRightArmBone && !walleIdleTracked.has(walleRightArmBone.name)) {
           const r = walleRestQuat.get(walleRightArmBone.name);
           if (r) walleRightArmBone.quaternion.copy(r);
@@ -1376,39 +1369,21 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
           if (r) walleLeftArmBone.quaternion.copy(r);
         }
 
-        // Smoothly aim the matching arm straight toward the active feature's 3D world coordinates
-        if (p >= 0.12 && p < 0.32) {
+        // Smoothly aim ONLY the active arm toward the revealing feature's 3D world position
+        if (p >= 0.11 && p < 0.28) {
           smoothTargetL.lerp(featureGroups[0].position, 0.12);
-        } else if (p >= 0.32 && p < 0.52) {
+        } else if (p >= 0.28 && p < 0.45) {
           smoothTargetL.lerp(featureGroups[1].position, 0.12);
         }
-        if (p >= 0.52 && p < 0.72) {
+        if (p >= 0.45 && p < 0.62) {
           smoothTargetR.lerp(featureGroups[2].position, 0.12);
-        } else if (p >= 0.72 && p < 0.88) {
+        } else if (p >= 0.62 && p < 0.78) {
           smoothTargetR.lerp(featureGroups[3].position, 0.12);
         }
 
         // bone_066 (-X) points at viewer-left features; bone_052 (+X) points at viewer-right features
         aimArmAtWorldTarget(walleRightArmBone, walleRightHandBone, smoothTargetL, smoothPointL);
         aimArmAtWorldTarget(walleLeftArmBone, walleLeftHandBone, smoothTargetR, smoothPointR);
-
-        // ONLY the two eyeball pupils smoothly track the mouse pointer direction!
-        smoothPupilX += (pointerX * 0.036 - smoothPupilX) * 0.16;
-        smoothPupilY += (-pointerY * 0.028 - smoothPupilY) * 0.16;
-        if (wallePupilLeft) {
-          wallePupilLeft.position.set(
-            wallePupilBaseL.x + smoothPupilX,
-            wallePupilBaseL.y + smoothPupilY,
-            wallePupilBaseL.z,
-          );
-        }
-        if (wallePupilRight) {
-          wallePupilRight.position.set(
-            wallePupilBaseR.x + smoothPupilX,
-            wallePupilBaseR.y + smoothPupilY,
-            wallePupilBaseR.z,
-          );
-        }
       }
       bot.head.rotation.y += (targetEyeX * 2.2 - bot.head.rotation.y) * 0.08;
       bot.head.rotation.x += (-targetEyeY * 1.4 - bot.head.rotation.x) * 0.08;
@@ -1425,8 +1400,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       let targetFov = 40;
       let targetRoll = 0;
 
-      // Eye-dive progress (0 before p=0.85, silky ease 0 -> 1 across p=0.85..0.99)
-      const diveT = authModeRef.current ? 0 : smoothstep(0.85, 0.99, p);
+      // Slow, un-rushed Eye-Dive progress across p=0.87..0.99
+      const diveT = authModeRef.current ? 0 : smoothstep(0.87, 0.99, p);
       const windIntensity = authModeRef.current
         ? 0
         : Math.sin(diveT * Math.PI); // peaks smoothly in the middle of the rush!
@@ -1439,46 +1414,45 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetLook.set(0, 1.9, -1.2);
         targetFov = 42;
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.012;
-      } else if (p > 0.85) {
-        // Ultra-smooth cinematic optical glide straight into the bot's glowing blue eyes (y = 2.32 when bot stands on ground)
-        const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10); // smootherstep quintic curve!
+      } else if (p > 0.87) {
+        // Slow, silky, un-rushed cinematic optical glide straight into WALL-E's glass lenses (y = 2.24)
+        const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10);
         targetPos.set(
           lerp(0, 0.0, accel),
-          lerp(4.35, 2.32, accel),
-          lerp(13.0, 1.55, accel),
+          lerp(5.1, 2.24, accel),
+          lerp(16.5, 1.45, accel),
         );
-        targetLook.set(0, lerp(1.55, 2.32, accel), 0.12);
-        // Gentle optical lens zoom
-        targetFov = 42 + windIntensity * 11;
+        targetLook.set(0, lerp(1.75, 2.24, accel), 0.15);
+        // Gentle optical lens zoom + wind force sensation
+        targetFov = 42 + windIntensity * 14;
         targetRoll = prefersReduced ? 0 : windIntensity * 0.018;
-        // Center bot's head straight at viewer gracefully
         bot.root.rotation.y += (0 - bot.root.rotation.y) * 0.14;
         bot.head.rotation.y += (0 - bot.head.rotation.y) * 0.14;
         bot.head.rotation.x += (0 - bot.head.rotation.x) * 0.14;
       } else {
-        const splineU = clamp(p / 0.85, 0, 1);
+        const splineU = clamp(p / 0.87, 0, 1);
         camCurve.getPointAt(splineU, targetPos);
         lookCurve.getPointAt(splineU, targetLook);
 
         // Tactile micro-breathing & pointer parallax
         if (!prefersReduced) {
-          targetPos.x += Math.sin(t * 0.45) * 0.16 + pointerX * 0.55;
-          targetPos.y += Math.cos(t * 0.38) * 0.1 - pointerY * 0.24;
+          targetPos.x += Math.sin(t * 0.45) * 0.14 + pointerX * 0.42;
+          targetPos.y += Math.cos(t * 0.38) * 0.09 - pointerY * 0.18;
         }
 
-        // Dynamic dolly-FOV breathing across angles (wide establishing -> tight dolly-in -> constellation pullback)
-        targetFov = splineU < 0.2 ? 42 - splineU * 20 : 38 + Math.sin(splineU * Math.PI) * 3.5 + (splineU > 0.78 ? (splineU - 0.78) * 16 : 0);
+        // Dynamic dolly-FOV breathing across angles (hero -> dolly-in -> wide pullback)
+        targetFov = splineU < 0.2 ? 40 : 38 + Math.sin(splineU * Math.PI) * 3.5 + (splineU > 0.82 ? (splineU - 0.82) * 22 : 0);
 
         // Subtle banking roll into left/right sweeping orbits
         if (splineU > 0.08 && splineU < 0.46) {
-          targetRoll = -0.028 * Math.sin(((splineU - 0.08) / 0.38) * Math.PI);
+          targetRoll = -0.025 * Math.sin(((splineU - 0.08) / 0.38) * Math.PI);
         } else if (splineU >= 0.5 && splineU < 0.88) {
-          targetRoll = 0.028 * Math.sin(((splineU - 0.5) / 0.38) * Math.PI);
+          targetRoll = 0.025 * Math.sin(((splineU - 0.5) / 0.38) * Math.PI);
         }
       }
 
-      // Animate gentle rushing wind/speed streaks during the eye-dive
-      streakMat.opacity = prefersReduced ? 0 : windIntensity * 0.36;
+      // Animate rushing wind & force streaks during the eye-dive
+      streakMat.opacity = prefersReduced ? 0 : windIntensity * 0.56;
       if (streakMat.opacity > 0.01) {
         const arr = streakGeo.attributes.position.array as Float32Array;
         const dt = 0.016;
