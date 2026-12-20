@@ -308,6 +308,58 @@
   }
 }
 
+/* Recording 1 style: architectural line-stroke self-draw reveal for top-center Hero headline */
+@keyframes efStrokeDraw {
+  0% {
+    stroke-dashoffset: 320;
+    fill-opacity: 0;
+  }
+  65% {
+    stroke-dashoffset: 0;
+    fill-opacity: 0.16;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    fill-opacity: 1;
+  }
+}
+
+.ef-stroke-word {
+  stroke: #161925;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: #161925;
+  fill-opacity: 0;
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: efStrokeDraw 2.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Recording 2 style: dreamy left-to-right blur-to-crisp focus reveal for Features 1..4 */
+@keyframes efBlurFocusSweep {
+  0% {
+    opacity: 0;
+    filter: blur(14px);
+    transform: translate3d(-8px, 0, 0);
+  }
+  55% {
+    opacity: 0.78;
+    filter: blur(3.5px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ef-blur-word {
+  display: inline-block;
+  animation: efBlurFocusSweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, filter, transform;
+}
+
 .ef-eyebrow-in {
   animation: efEyebrowReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -324,11 +376,11 @@
 }
 
 .ef-copy-in {
-  animation: efCopyGlide 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both;
+  animation: efCopyGlide 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both;
 }
 
 .ef-cta-in {
-  animation: efCtaLift 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.38s both;
+  animation: efCtaLift 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.95s both;
 }
 
 .ef-open-text-shadow {
@@ -347,10 +399,14 @@
   .ef-conduit-flow,
   .ef-eyebrow-in,
   .ef-word-in,
+  .ef-stroke-word,
+  .ef-blur-word,
   .ef-rule-sweep,
   .ef-copy-in,
   .ef-cta-in,
   .ef-login-flash {
     animation: none;
+    fill-opacity: 1;
+    stroke-dashoffset: 0;
   }
 }

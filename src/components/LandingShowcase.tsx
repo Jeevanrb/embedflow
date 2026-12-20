@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, ShieldCheck } from 'lucide-react';
 
 export interface FeatureScreenAnchor {
   x: number;
@@ -94,28 +94,27 @@ export function LandingShowcase({
         return;
       }
 
-      const anchor = featureAnchorsRef?.current?.[activeIndex - 1];
+      const activeAnchor = featureAnchorsRef?.current?.[activeIndex - 1];
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const panelW = Math.min(360, vw * 0.34);
+      const panelW = Math.min(350, vw * 0.30);
       const panelH = el.offsetHeight || 190;
-      const gap = 112;
+      const gap = 118;
 
       // Fallback screen anchors if WebGL hasn't projected yet
       const fallbackByIdx: Record<number, { x: number; y: number }> = {
         2: { x: vw * 0.34, y: vh * 0.42 },
         3: { x: vw * 0.46, y: vh * 0.40 },
-        4: { x: vw * 0.68, y: vh * 0.44 },
+        4: { x: vw * 0.38, y: vh * 0.45 },
       };
-      const sx = anchor?.visible ? anchor.x : (fallbackByIdx[activeIndex]?.x ?? vw * 0.5);
-      const sy = anchor?.visible ? anchor.y : (fallbackByIdx[activeIndex]?.y ?? vh * 0.44);
+      const sx = activeAnchor?.visible ? activeAnchor.x : (fallbackByIdx[activeIndex]?.x ?? vw * 0.38);
+      const sy = activeAnchor?.visible ? activeAnchor.y : (fallbackByIdx[activeIndex]?.y ?? vh * 0.44);
 
-      // Feature 2 & 3 display to the RIGHT of their symbol; Feature 4 displays beside its symbol (LEFT when near right edge)
-      const preferLeft = activeIndex === 4 && sx > vw * 0.52;
-      let px = preferLeft ? sx - panelW - gap : sx + gap;
+      // Features 2, 3, and 4 ALL display cleanly to the RIGHT of their 3D symbol
+      let px = sx + gap;
       let py = sy - panelH * 0.5;
 
-      // Clamp cleanly inside safe viewport margins (avoiding header, footer, and right scroll dots)
+      // Clamp cleanly inside safe viewport margins (never over header, footer, or right scroll dots)
       px = Math.max(28, Math.min(vw - panelW - 56, px));
       py = Math.max(108, Math.min(vh - panelH - 72, py));
 
@@ -125,12 +124,12 @@ export function LandingShowcase({
       el.style.top = `${Math.round(py)}px`;
 
       if (lineEl) {
-        const startX = preferLeft ? px + panelW + 8 : px - 8;
-        const endX = preferLeft ? sx - 68 : sx + 68;
-        const dist = Math.abs(endX - startX);
+        const startX = sx + 72;
+        const endX = px - 12;
+        const dist = endX - startX;
         if (dist > 14 && dist < 240) {
           lineEl.style.opacity = '0.85';
-          lineEl.style.left = `${Math.min(startX, endX)}px`;
+          lineEl.style.left = `${Math.round(startX)}px`;
           lineEl.style.top = `${Math.round(sy)}px`;
           lineEl.style.width = `${Math.round(dist)}px`;
         } else {
@@ -152,7 +151,7 @@ export function LandingShowcase({
       setProgress(p);
       onProgressChange(p);
 
-      // Map scroll progress cleanly to stages 0..4, wide pull-back (0.78..0.87), slow eye-dive (0.87..0.99)
+      // Map scroll progress cleanly to stages 0..4; at 5th scroll (p >= 0.77) hide ALL feature info (-1)
       if (p < 0.11) {
         setActiveIndex(0);
       } else if (p < 0.28) {
@@ -161,8 +160,10 @@ export function LandingShowcase({
         setActiveIndex(2);
       } else if (p < 0.62) {
         setActiveIndex(3);
-      } else {
+      } else if (p < 0.77) {
         setActiveIndex(4);
+      } else {
+        setActiveIndex(-1);
       }
 
       if (p >= 0.985 && !triggeredLoginRef.current) {
@@ -254,120 +255,100 @@ export function LandingShowcase({
       </aside>
 
       {/* Delicate connecting line between Features 2/3/4 info and their 3D symbol */}
-      <div
-        ref={connectorLineRef}
-        aria-hidden="true"
-        className="hidden md:block fixed z-10 h-[1.5px] pointer-events-none transition-opacity duration-500"
-        style={{
-          opacity: 0,
-          background:
-            activeIndex % 2 === 1
-              ? 'linear-gradient(90deg, rgba(255,168,182,0.85), rgba(81,226,245,0.85))'
-              : 'linear-gradient(90deg, rgba(81,226,245,0.85), rgba(157,249,239,0.85))',
-        }}
-      />
-
-      {/* BOX-LESS STAGGERED EDITORIAL FEATURE COPY — ANCHORS BESIDE SYMBOL FOR FEATURES 2, 3 & 4 */}
-      <div
-        ref={infoPanelRef}
-        key={activeFeature.id}
-        className={`fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 pointer-events-none ef-open-text-shadow ${
-          activeIndex >= 2 ? 'max-w-[360px]' : 'max-w-lg'
-        }`}
-      >
+      {activeIndex >= 2 && (
         <div
-          className="ef-eyebrow-in inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[10px] font-semibold tracking-[0.16em] uppercase text-[#161925] mb-3.5 backdrop-blur-md"
+          ref={connectorLineRef}
+          aria-hidden="true"
+          className="hidden md:block fixed z-10 h-[1.5px] pointer-events-none transition-opacity duration-500"
           style={{
+            opacity: 0,
             background:
-              activeIndex % 3 === 0
-                ? 'rgba(157, 249, 239, 0.72)'
-                : activeIndex % 3 === 1
-                  ? 'rgba(255, 168, 182, 0.66)'
-                  : 'rgba(237, 247, 86, 0.66)',
-            border: '1px solid rgba(255, 255, 255, 0.9)',
-            boxShadow: '0 6px 20px rgba(22, 25, 37, 0.08)',
+              activeIndex % 2 === 1
+                ? 'linear-gradient(90deg, rgba(255,168,182,0.85), rgba(81,226,245,0.85))'
+                : 'linear-gradient(90deg, rgba(81,226,245,0.85), rgba(157,249,239,0.85))',
           }}
-        >
-          <Sparkles className="w-3 h-3 text-[#161925]" aria-hidden="true" />
-          {activeFeature.eyebrow}
-        </div>
-        {activeIndex === 0 ? (
-          <>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.035em] leading-[1.04] text-[#161925]">
-              {['Meet', 'Your', 'AI'].map((word, idx) => (
-                <span key={word} className="inline-block overflow-hidden align-bottom mr-[0.22em] pb-1">
-                  <span
-                    className="ef-word-in"
-                    style={{ animationDelay: `${0.06 + idx * 0.065}s` }}
-                  >
-                    {word}
-                  </span>
-                </span>
-              ))}
-              <span className="relative inline-block overflow-hidden align-bottom pb-2">
-                <span
-                  className="ef-word-in"
-                  style={{ animationDelay: '0.26s' }}
-                >
-                  Assistant
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="ef-rule-sweep block absolute left-0 right-0 bottom-0.5 h-[4px] rounded-full"
-                  style={{ background: 'linear-gradient(90deg, #51e2f5 0%, #9df9ef 70%, #ffa8b6 100%)' }}
-                />
-              </span>
-            </h1>
-            <p className="ef-copy-in mt-3.5 text-sm sm:text-[15.5px] text-[#283044] font-medium leading-relaxed max-w-md">
-              {activeFeature.description}
-            </p>
-            <div className="ef-cta-in mt-5 pointer-events-auto">
-              <button
-                type="button"
-                onClick={() => jumpToProgress(0.19)}
-                className="inline-flex items-center gap-2 h-10 px-6 rounded-full text-[#161925] text-sm font-semibold transition-all hover:-translate-y-0.5 cursor-pointer"
-                style={{
-                  background: 'linear-gradient(90deg, #51e2f5 0%, #9df9ef 100%)',
-                  boxShadow: '0 10px 26px rgba(81, 226, 245, 0.36)',
-                }}
-              >
-                Scroll to explore
-                <ArrowDown className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06] text-[#161925]">
-              {activeFeature.title.split(' ').map((word, idx) => (
-                <span key={`${word}-${idx}`} className="inline-block overflow-hidden align-bottom mr-[0.22em] pb-1">
-                  <span
-                    className="ef-word-in"
-                    style={{ animationDelay: `${0.05 + idx * 0.07}s` }}
-                  >
-                    {word}
-                  </span>
-                </span>
-              ))}
-            </h1>
-            <span
-              aria-hidden="true"
-              className="ef-rule-sweep block w-20 h-[3px] rounded-full mt-1.5"
-              style={{
-                background:
-                  activeIndex % 2 === 1
-                    ? 'linear-gradient(90deg, #ffa8b6 0%, #51e2f5 100%)'
-                    : 'linear-gradient(90deg, #51e2f5 0%, #edf756 100%)',
-              }}
-            />
-            <p className="ef-copy-in mt-3 text-sm sm:text-[15.5px] text-[#283044] font-medium leading-relaxed max-w-md">
-              {activeFeature.description}
-            </p>
-          </>
-        )}
-      </div>
+        />
+      )}
 
-      {/* CLEAN BOTTOM HAIRLINE SCROLL INDICATOR */}
+      {/* STAGE 0 (HERO): Top-center architectural SVG line-stroke reveal (matching Recording 1) */}
+      {activeIndex === 0 && (
+        <div
+          key="hero-top-center"
+          className="fixed top-[88px] sm:top-[96px] inset-x-0 z-20 flex flex-col items-center text-center px-6 pointer-events-none"
+        >
+          <p className="ef-eyebrow-in text-[10px] sm:text-[11px] font-medium tracking-[0.28em] uppercase text-[#525866]">
+            EmbedFlow Studio &nbsp;/&nbsp; AI Chatbot Platform
+          </p>
+
+          <svg
+            viewBox="0 0 920 112"
+            className="w-full max-w-[780px] h-auto mt-1 overflow-visible"
+            role="img"
+            aria-label="Meet Your AI Assistant"
+          >
+            <text
+              x="50%"
+              y="82"
+              textAnchor="middle"
+              className="ef-stroke-word"
+              style={{
+                fontFamily: "'Inter Tight', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+                fontSize: '82px',
+                fontWeight: 300,
+                letterSpacing: '0.02em',
+              }}
+            >
+              Meet Your AI Assistant
+            </text>
+          </svg>
+
+          <p className="ef-copy-in mt-1 text-xs sm:text-[14px] text-[#3a4256] font-normal max-w-md leading-relaxed ef-open-text-shadow">
+            {FEATURES[0].description}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => jumpToProgress(0.19)}
+            className="ef-cta-in mt-3 pointer-events-auto inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.22em] uppercase text-[#161925] border-b border-[#161925]/55 hover:border-[#51e2f5] hover:text-[#0891b2] pb-1 transition-colors cursor-pointer"
+          >
+            Scroll to explore
+            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* STAGES 1..4: Cinematic left-to-right blur-to-focus reveal (matching Recording 2); HIDDEN at 5th scroll (activeIndex === -1) */}
+      {activeIndex >= 1 && (
+        <div
+          ref={infoPanelRef}
+          key={activeFeature.id}
+          className={`fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 pointer-events-none ef-open-text-shadow ${
+            activeIndex >= 2 ? 'max-w-[350px]' : 'max-w-lg'
+          }`}
+        >
+          <p className="ef-eyebrow-in text-[10.5px] font-semibold tracking-[0.22em] uppercase text-[#525866] mb-2">
+            {activeFeature.eyebrow}
+          </p>
+
+          <h2 className="text-3xl sm:text-5xl font-semibold tracking-[-0.025em] leading-[1.08] text-[#161925]">
+            {activeFeature.title.split(' ').map((word, idx) => (
+              <span
+                key={`${word}-${idx}`}
+                className="ef-blur-word mr-[0.24em]"
+                style={{ animationDelay: `${0.06 + idx * 0.085}s` }}
+              >
+                {word}
+              </span>
+            ))}
+          </h2>
+
+          <p className="ef-copy-in mt-3 text-sm sm:text-[15.5px] text-[#283044] font-medium leading-relaxed max-w-md">
+            {activeFeature.description}
+          </p>
+        </div>
+      )}
+
+      {/* Clean bottom hairline scroll indicator */}
       <footer
         className="fixed bottom-0 inset-x-0 z-40 h-11 px-6 sm:px-10 lg:px-14 flex items-center justify-between"
         style={{
@@ -379,7 +360,7 @@ export function LandingShowcase({
       >
         <div className="flex items-center gap-3">
           <span className="text-[10px] font-semibold tracking-[0.16em] uppercase text-[#a28089]">
-            {activeIndex < 4 ? 'Scroll to explore' : 'Scroll once more to login'}
+            {activeIndex >= 0 && activeIndex < 4 ? 'Scroll to explore' : 'Scroll once more to login'}
           </span>
           <span className="w-24 sm:w-32 h-[4px] bg-[#a28089]/20 rounded-full overflow-hidden">
             <span

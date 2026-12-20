@@ -820,7 +820,7 @@ export function EmbedFlow3DScene({
         new THREE.Vector3(-4.5, 3.6, 3.1),   // 2: Feature 2 — elevated dolly
         new THREE.Vector3(0.0, 4.4, 5.2),    // mid-arc bridge
         new THREE.Vector3(4.9, 3.45, 3.5),   // 3: Feature 3 — right orbit
-        new THREE.Vector3(5.4, 2.1, 6.4),    // 4: Feature 4 — low right angle
+        new THREE.Vector3(4.6, 2.1, 7.6),    // 4: Feature 4 — pulls slightly back so text sits cleanly to the RIGHT of </>
         new THREE.Vector3(0.0, 4.6, 17.8),   // 5: Grand FAR pullback (all 4 features + both hands neutral)
       ],
       false,
@@ -832,10 +832,10 @@ export function EmbedFlow3DScene({
       [
         new THREE.Vector3(0.0, 1.55, 0.0),
         new THREE.Vector3(-2.4, 2.0, -0.45),
-        new THREE.Vector3(-1.6, 2.5, -2.5),
+        new THREE.Vector3(-1.3, 2.5, -2.5),
         new THREE.Vector3(0.0, 1.9, -1.6),
-        new THREE.Vector3(1.8, 2.55, -2.5),
-        new THREE.Vector3(2.55, 1.95, -0.45),
+        new THREE.Vector3(2.35, 2.55, -2.5),
+        new THREE.Vector3(4.55, 1.95, -0.55), // Shift look right so </> sits left-of-center with wide space on its RIGHT
         new THREE.Vector3(0.0, 1.75, -1.3),
       ],
       false,
