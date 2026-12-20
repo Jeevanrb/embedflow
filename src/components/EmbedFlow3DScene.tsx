@@ -812,6 +812,8 @@ export function EmbedFlow3DScene({
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
     const projVec = new THREE.Vector3();
+    const rimVec = new THREE.Vector3();
+    const camRightVec = new THREE.Vector3();
 
     const camCurve = new THREE.CatmullRomCurve3(
       [
@@ -1014,11 +1016,12 @@ export function EmbedFlow3DScene({
       gridBaseMat.uniforms.uPanZ.value = curPos.z * 0.05;
       gridBaseMat.uniforms.uOpacity.value = authModeRef.current ? 0.0 : 0.28 * (1.0 - diveT);
 
-      // Update projected 2D screen positions of the 4 feature symbols so info panels anchor cleanly beside them
+      // Update projected 2D screen centers AND exact outer rim pixel radii so text never overlaps any 3D symbol
       const sharedAnchors = anchorsRef.current?.current;
       if (sharedAnchors) {
         const w = window.innerWidth;
         const h = window.innerHeight;
+        camRightVec.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
         for (let i = 0; i < 4; i++) {
           const g = featureGroups[i];
           if (!g.visible || authModeRef.current) {
@@ -1026,9 +1029,15 @@ export function EmbedFlow3DScene({
             continue;
           }
           projVec.setFromMatrixPosition(g.matrixWorld);
+          rimVec.copy(projVec).addScaledVector(camRightVec, 1.19 * g.scale.x);
           projVec.project(camera);
-          sharedAnchors[i].x = (projVec.x * 0.5 + 0.5) * w;
-          sharedAnchors[i].y = (-projVec.y * 0.5 + 0.5) * h;
+          rimVec.project(camera);
+          const cx = (projVec.x * 0.5 + 0.5) * w;
+          const cy = (-projVec.y * 0.5 + 0.5) * h;
+          const rx = (rimVec.x * 0.5 + 0.5) * w;
+          sharedAnchors[i].x = cx;
+          sharedAnchors[i].y = cy;
+          sharedAnchors[i].radius = Math.max(72, Math.abs(rx - cx));
           sharedAnchors[i].visible = projVec.z >= -1 && projVec.z <= 1;
         }
       }

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUpRight, ShieldCheck } from 'lucide-react';
 export interface FeatureScreenAnchor {
   x: number;
   y: number;
+  radius: number;
   visible: boolean;
 }
 
@@ -97,26 +98,28 @@ export function LandingShowcase({
       const activeAnchor = featureAnchorsRef?.current?.[activeIndex - 1];
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const panelW = Math.min(350, vw * 0.30);
-      const panelH = el.offsetHeight || 190;
-      const gap = 118;
 
       // Fallback screen anchors if WebGL hasn't projected yet
-      const fallbackByIdx: Record<number, { x: number; y: number }> = {
-        2: { x: vw * 0.34, y: vh * 0.42 },
-        3: { x: vw * 0.46, y: vh * 0.40 },
-        4: { x: vw * 0.38, y: vh * 0.45 },
+      const fallbackByIdx: Record<number, { x: number; y: number; r: number }> = {
+        2: { x: vw * 0.22, y: vh * 0.44, r: Math.min(220, vw * 0.16) },
+        3: { x: vw * 0.24, y: vh * 0.44, r: Math.min(220, vw * 0.16) },
+        4: { x: vw * 0.28, y: vh * 0.46, r: Math.min(220, vw * 0.16) },
       };
-      const sx = activeAnchor?.visible ? activeAnchor.x : (fallbackByIdx[activeIndex]?.x ?? vw * 0.38);
+      const sx = activeAnchor?.visible ? activeAnchor.x : (fallbackByIdx[activeIndex]?.x ?? vw * 0.24);
       const sy = activeAnchor?.visible ? activeAnchor.y : (fallbackByIdx[activeIndex]?.y ?? vh * 0.44);
+      const radiusPx = activeAnchor?.visible ? activeAnchor.radius : (fallbackByIdx[activeIndex]?.r ?? 210);
 
-      // Features 2, 3, and 4 ALL display cleanly to the RIGHT of their 3D symbol
-      let px = sx + gap;
-      let py = sy - panelH * 0.5;
+      // Place cleanly PAST the actual outer rim of the 3D circular symbol with generous breathing space
+      const edgeGap = 54;
+      const px = Math.max(28, sx + radiusPx + edgeGap);
+      // Utilize the full open space available to the right of the symbol (up to 480px wide)
+      const availW = Math.max(240, vw - px - 68);
+      const panelW = Math.min(480, availW);
+      el.style.maxWidth = `${Math.round(panelW)}px`;
+      el.style.width = `${Math.round(panelW)}px`;
 
-      // Clamp cleanly inside safe viewport margins (never over header, footer, or right scroll dots)
-      px = Math.max(28, Math.min(vw - panelW - 56, px));
-      py = Math.max(108, Math.min(vh - panelH - 72, py));
+      const panelH = el.offsetHeight || 190;
+      const py = Math.max(108, Math.min(vh - panelH - 72, sy - panelH * 0.5));
 
       el.style.bottom = 'auto';
       el.style.right = 'auto';
@@ -124,8 +127,8 @@ export function LandingShowcase({
       el.style.top = `${Math.round(py)}px`;
 
       if (lineEl) {
-        const startX = sx + 72;
-        const endX = px - 12;
+        const startX = sx + radiusPx + 10;
+        const endX = px - 14;
         const dist = endX - startX;
         if (dist > 14 && dist < 240) {
           lineEl.style.opacity = '0.85';
@@ -323,7 +326,7 @@ export function LandingShowcase({
           ref={infoPanelRef}
           key={activeFeature.id}
           className={`fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 pointer-events-none ef-open-text-shadow ${
-            activeIndex >= 2 ? 'max-w-[350px]' : 'max-w-lg'
+            activeIndex >= 2 ? 'max-w-[480px]' : 'max-w-lg'
           }`}
         >
           <p className="ef-eyebrow-in text-[10.5px] font-semibold tracking-[0.22em] uppercase text-[#525866] mb-2">

@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   Activity,
   BookOpen,
@@ -118,17 +119,25 @@ export function TopNav({
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap ${
+                className={`relative px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-200 whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                    ? 'text-indigo-700 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                 }`}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId={`ef-topnav-pill-${mode}`}
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    className="absolute inset-0 rounded-xl bg-indigo-50 shadow-sm"
+                    aria-hidden="true"
+                  />
+                )}
                 <Icon
-                  className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`}
+                  className={`relative z-10 w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`}
                   aria-hidden="true"
                 />
-                <span>{tab.label}</span>
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
@@ -184,14 +193,22 @@ export function TopNav({
               type="button"
               onClick={() => onSelectTab(tab.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              className={`relative px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 isActive
-                  ? 'bg-indigo-600 text-white'
+                  ? 'text-white'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{tab.label}</span>
+              {isActive && (
+                <motion.span
+                  layoutId={`ef-topnav-mobile-pill-${mode}`}
+                  transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                  className="absolute inset-0 rounded-lg bg-indigo-600 shadow-sm"
+                  aria-hidden="true"
+                />
+              )}
+              <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="relative z-10">{tab.label}</span>
             </button>
           );
         })}
