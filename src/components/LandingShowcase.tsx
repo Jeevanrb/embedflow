@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Cpu, Lock, ShieldCheck, Sparkles, Zap } from 'lucide-react';
 
 interface LandingShowcaseProps {
   onProgressChange: (progress: number) => void;
@@ -105,31 +105,31 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
 
   return (
     /* No CSS transform on outer wrapper so position:fixed children stay pinned accurately */
-    <div ref={scrollContainerRef} className="relative z-10 min-h-[680vh] text-[#111936]">
+    <div ref={scrollContainerRef} className="relative z-10 min-h-[680vh] text-[#17152F]">
       {/* MINIMAL HEADER: Logo left + SINGLE Login pill button top right */}
-      <header className="fixed top-0 inset-x-0 z-40 h-20 px-6 sm:px-10 lg:px-14 flex items-center justify-between">
+      <header className="fixed top-0 inset-x-0 z-40 h-20 px-6 sm:px-10 lg:px-14 flex items-center justify-between bg-[#F1ECFF]/65 backdrop-blur-md border-b border-[#A78BFA]/25">
         <button
           type="button"
           onClick={() => jumpToProgress(0)}
           className="inline-flex items-center gap-2.5 cursor-pointer focus:outline-none group"
         >
-          <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#4338ca] to-[#60a5fa] text-white inline-flex items-center justify-center shadow-md shadow-indigo-500/25 transition-transform group-hover:scale-105">
+          <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7040E8] via-[#8B5CF6] to-[#A855F7] text-white inline-flex items-center justify-center shadow-md shadow-[#7040E8]/30 transition-transform group-hover:scale-105">
             <ShieldCheck className="w-4.5 h-4.5" aria-hidden="true" />
           </span>
-          <span className="text-[19px] font-semibold tracking-tight text-[#111936]">EmbedFlow</span>
+          <span className="text-[19px] font-semibold tracking-tight text-[#17152F]">EmbedFlow</span>
         </button>
 
         <button
           type="button"
           onClick={() => onEnterAuth('client')}
-          className="inline-flex items-center gap-1.5 h-10 px-6 rounded-full bg-[#4338ca] hover:bg-[#3730a3] text-white text-sm font-semibold shadow-lg shadow-indigo-600/30 transition-all hover:-translate-y-0.5 cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-10 px-6 rounded-full bg-gradient-to-r from-[#7040E8] via-[#8B5CF6] to-[#A855F7] hover:from-[#5B21B6] hover:to-[#9333EA] text-white text-sm font-semibold shadow-lg shadow-[#7040E8]/35 transition-all hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
         >
           Login
           <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </header>
 
-      {/* RIGHT-EDGE MINIMAL SCROLL DOTS */}
+      {/* RIGHT-EDGE HIGH-CONTRAST SCROLL DOTS */}
       <aside className="fixed right-5 sm:right-8 top-1/2 -translate-y-1/2 z-40 hidden sm:flex flex-col items-center gap-3">
         {[0, 0.19, 0.36, 0.53, 0.72].map((targetP, idx) => {
           const active = idx === activeIndex;
@@ -144,8 +144,8 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
               <span
                 className={`block rounded-full transition-all duration-300 ${
                   active
-                    ? 'w-2.5 h-2.5 bg-white ring-4 ring-white/40 shadow-md'
-                    : 'w-1.5 h-1.5 bg-white/60 hover:bg-white'
+                    ? 'w-2.5 h-2.5 bg-[#7040E8] ring-4 ring-[#A855F7]/35 shadow-md shadow-[#7040E8]/35'
+                    : 'w-1.5 h-1.5 bg-[#7040E8]/45 hover:bg-[#7040E8]'
                 }`}
               />
             </button>
@@ -153,35 +153,55 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
         })}
       </aside>
 
-      {/* HERO COPY (Centered-left editorial layout matching studio aesthetic) vs FEATURE TEXT OVERLAY */}
+      {/* HERO COPY (Left editorial layout + floating AI capability cards) vs FEATURE TEXT OVERLAY */}
       {activeIndex === 0 ? (
         <div
           key="hero"
-          className="fixed top-1/2 -translate-y-1/2 left-6 sm:left-10 lg:left-16 z-20 max-w-lg pointer-events-none tab-panel-enter"
+          className="fixed top-1/2 -translate-y-1/2 left-6 sm:left-10 lg:left-16 z-20 max-w-xl pointer-events-none tab-panel-enter"
         >
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/75 border border-violet-200/80 backdrop-blur-md text-[11px] font-semibold tracking-[0.14em] uppercase text-[#4338ca] mb-4 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5 text-violet-600" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F1ECFF]/95 border border-[#A78BFA]/60 backdrop-blur-md text-[11px] font-semibold tracking-[0.14em] uppercase text-[#39216F] mb-4 shadow-sm shadow-[#7040E8]/15">
+            <Sparkles className="w-3.5 h-3.5 text-[#7040E8]" aria-hidden="true" />
             {activeFeature.eyebrow}
           </div>
-          <h1 className="text-4xl sm:text-6xl font-bold tracking-[-0.035em] leading-[1.02] text-[#0f172a] drop-shadow-[0_2px_20px_rgba(255,255,255,0.85)]">
+          <h1 className="text-4xl sm:text-6xl font-bold tracking-[-0.035em] leading-[1.03] text-[#17152F]">
             Meet Your AI
             <br />
-            <span className="bg-gradient-to-r from-[#4338ca] via-[#7c3aed] to-[#a855f7] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#7040E8] via-[#8B5CF6] to-[#A855F7] bg-clip-text text-transparent">
               Assistant
             </span>
           </h1>
-          <p className="mt-4 text-sm sm:text-base text-[#1e2952]/90 font-medium leading-relaxed max-w-md drop-shadow-[0_1px_14px_rgba(255,255,255,0.95)]">
+          <p className="mt-4 text-sm sm:text-base text-[#484365] font-medium leading-relaxed max-w-md">
             {activeFeature.description}
           </p>
-          <div className="mt-6 pointer-events-auto">
+          <div className="mt-6 flex flex-wrap items-center gap-3 pointer-events-auto">
             <button
               type="button"
               onClick={() => jumpToProgress(0.19)}
-              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-gradient-to-r from-[#4f46e5] via-[#7c3aed] to-[#6366f1] hover:from-[#4338ca] hover:to-[#6d28d9] text-white text-sm font-semibold shadow-lg shadow-violet-600/30 transition-all hover:-translate-y-0.5 cursor-pointer"
+              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-gradient-to-r from-[#7040E8] via-[#8B5CF6] to-[#A855F7] hover:from-[#5B21B6] hover:to-[#9333EA] text-white text-sm font-semibold shadow-lg shadow-[#7040E8]/35 transition-all hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
             >
               Scroll to explore
               <ArrowDown className="w-4 h-4" aria-hidden="true" />
             </button>
+          </div>
+
+          {/* Tasteful floating AI glass capability badges */}
+          <div className="mt-7 hidden sm:flex flex-wrap items-center gap-2.5">
+            {[
+              { icon: Lock, label: 'Origin-Locked' },
+              { icon: Cpu, label: 'Verified RAG' },
+              { icon: Zap, label: '1-Line Embed' },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <span
+                  key={item.label}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F1ECFF]/88 border border-[#A78BFA]/45 backdrop-blur-md text-xs font-semibold text-[#39216F] shadow-sm shadow-[#7040E8]/10"
+                >
+                  <Icon className="w-3.5 h-3.5 text-[#7040E8]" aria-hidden="true" />
+                  {item.label}
+                </span>
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -189,27 +209,27 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
           key={activeFeature.id}
           className="fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 max-w-md pointer-events-none tab-panel-enter"
         >
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-white/90 backdrop-blur-md text-[10px] font-semibold tracking-[0.14em] uppercase text-[#312e81] mb-2.5 shadow-sm">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F1ECFF]/90 border border-[#A78BFA]/60 backdrop-blur-md text-[10px] font-semibold tracking-[0.14em] uppercase text-[#39216F] mb-2.5 shadow-sm">
             {activeFeature.eyebrow}
           </div>
-          <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.03em] leading-[1.06] text-[#111936] drop-shadow-[0_2px_18px_rgba(255,255,255,0.85)]">
+          <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.03em] leading-[1.06] text-[#17152F] drop-shadow-[0_2px_18px_rgba(241,236,255,0.9)]">
             {activeFeature.title}
           </h1>
-          <p className="mt-2.5 text-sm sm:text-[15px] text-[#1e2952] font-medium leading-relaxed drop-shadow-[0_1px_12px_rgba(255,255,255,0.9)]">
+          <p className="mt-2.5 text-sm sm:text-[15px] text-[#484365] font-medium leading-relaxed drop-shadow-[0_1px_12px_rgba(241,236,255,0.95)]">
             {activeFeature.description}
           </p>
         </div>
       )}
 
       {/* CLEAN BOTTOM HAIRLINE SCROLL INDICATOR */}
-      <footer className="fixed bottom-0 inset-x-0 z-40 h-11 px-6 sm:px-10 lg:px-14 flex items-center justify-between border-t border-white/35">
+      <footer className="fixed bottom-0 inset-x-0 z-40 h-11 px-6 sm:px-10 lg:px-14 flex items-center justify-between border-t border-[#A78BFA]/30 bg-[#F1ECFF]/45 backdrop-blur-sm">
         <div className="flex items-center gap-3">
-          <span className="text-[10px] font-semibold tracking-[0.16em] uppercase text-[#1e2952]/85">
+          <span className="text-[10px] font-semibold tracking-[0.16em] uppercase text-[#39216F]">
             {activeIndex < 4 ? 'Scroll to explore' : 'Scroll once more to login'}
           </span>
-          <span className="w-24 sm:w-32 h-[2px] bg-white/50 rounded-full overflow-hidden">
+          <span className="w-24 sm:w-32 h-[3px] bg-[#D5C5FF] rounded-full overflow-hidden">
             <span
-              className="block h-full bg-[#4338ca] transition-all duration-150"
+              className="block h-full bg-gradient-to-r from-[#7040E8] to-[#A855F7] transition-all duration-150"
               style={{ width: `${Math.max(8, Math.round(progress * 100))}%` }}
             />
           </span>
