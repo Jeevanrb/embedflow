@@ -243,9 +243,9 @@ export function LandingShowcase({
     const easeInOutQuad = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
 
     const pullbackDist = Math.abs(overviewP - startP);
-    const pullbackMs = Math.max(850, Math.min(1400, pullbackDist * 2200));
-    const holdMs = 750;
-    const diveMs = 2100;
+    const pullbackMs = Math.max(380, Math.min(680, pullbackDist * 1400));
+    const holdMs = 150;
+    const diveMs = 1500;
     const startTime = performance.now();
     finaleStartedAtRef.current = startTime;
     finaleActiveRef.current = true;

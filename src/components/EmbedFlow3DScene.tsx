@@ -997,7 +997,7 @@ export function EmbedFlow3DScene({
         flashOverlayRef.current.style.opacity = flashAmt > 0.004 ? flashAmt.toFixed(3) : '0';
       }
 
-      const ease = prefersReduced ? 1 : 0.068;
+      const ease = prefersReduced ? 1 : p > 0.77 ? 0.13 : 0.068;
       curPos.lerp(targetPos, ease);
       curLook.lerp(targetLook, ease);
       curFov += (targetFov - curFov) * ease;
