@@ -230,7 +230,7 @@ export default function App() {
           fallback={
             <div
               className="fixed inset-0 z-0 pointer-events-none"
-              style={{ background: 'linear-gradient(180deg, #E6DEFF 0%, #D5C5FF 65%, #A78BFA 100%)' }}
+              style={{ background: 'linear-gradient(180deg, #a0d2eb 0%, #e5eaf5 45%, #d0bdf4 100%)' }}
             />
           }
         >
