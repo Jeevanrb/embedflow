@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api, setAuthToken } from '../api';
+import { COUNTRY_CODES } from '../lib/countryCodes';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { AdminProfile, OwnerProfile, PortalMode } from '../types';
 
@@ -87,8 +88,16 @@ export function AuthScreen({
   const [view, setView] = useState<ClientView>(recoveryMode ? 'reset-password' : 'login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [countryIso, setCountryIso] = useState('IN');
   const [contactDetails, setContactDetails] = useState('');
   const [password, setPassword] = useState('');
+
+  const selectedCountry = COUNTRY_CODES.find((c) => c.iso === countryIso) ?? COUNTRY_CODES[0];
+  const formatContactDetails = () => {
+    const num = contactDetails.trim();
+    if (!num) return '';
+    return num.startsWith('+') ? num : `${selectedCountry.dialCode} ${num}`;
+  };
   const [confirmPassword, setConfirmPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -206,6 +215,7 @@ export function AuthScreen({
           typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
             ? window.location.origin
             : 'https://embedflow-studio.netlify.app';
+        const formattedContact = formatContactDetails();
         const { data, error: sbError } = await supabase.auth.signUp({
           email: trimmedEmail,
           password,
@@ -213,7 +223,7 @@ export function AuthScreen({
             emailRedirectTo: redirectBase,
             data: {
               full_name: name.trim(),
-              contact_details: contactDetails.trim(),
+              contact_details: formattedContact,
             },
           },
         });
@@ -225,7 +235,7 @@ export function AuthScreen({
           throw new Error('An account with this email already exists. Please sign in.');
         }
         if (data.session?.access_token && data.user?.email_confirmed_at) {
-          await exchangeAndEnter(data.session.access_token, contactDetails.trim());
+          await exchangeAndEnter(data.session.access_token, formattedContact);
           return;
         }
         setOtpDigits(['', '', '', '', '', '']);
@@ -234,7 +244,7 @@ export function AuthScreen({
         setInfo(`We sent a 6-digit verification code to ${trimmedEmail}.`);
         window.setTimeout(() => otpRefs.current[0]?.focus(), 60);
       } else {
-        const res = await api.register({ name, email: trimmedEmail, contactDetails, password });
+        const res = await api.register({ name, email: trimmedEmail, contactDetails: formatContactDetails(), password });
         setAuthToken(res.token);
         onAuthenticated({
           owner: res.owner,
@@ -316,7 +326,7 @@ export function AuthScreen({
       if (!data.session?.access_token) {
         throw new Error('Verification succeeded, but no active session was returned. Please sign in.');
       }
-      await exchangeAndEnter(data.session.access_token, contactDetails.trim());
+      await exchangeAndEnter(data.session.access_token, formatContactDetails());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid or expired verification code.');
     } finally {
@@ -839,7 +849,7 @@ export function AuthScreen({
 
                 <form onSubmit={view === 'login' ? handleLogin : handleRegister} className="space-y-3.5">
                   {view === 'register' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-3">
                       <div>
                         <label htmlFor="auth-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
                           Full Name
@@ -857,16 +867,31 @@ export function AuthScreen({
                       </div>
                       <div>
                         <label htmlFor="auth-contact" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          Contact Details
+                          Mobile Number
                         </label>
-                        <input
-                          id="auth-contact"
-                          type="text"
-                          value={contactDetails}
-                          onChange={(e) => setContactDetails(e.target.value)}
-                          placeholder="+1 (555) 234-5678"
-                          className="w-full h-11 px-3.5 rounded-xl bg-white/75 border border-indigo-200/80 text-sm text-[#111936] placeholder-slate-400 transition-all focus:outline-none focus:bg-white focus:border-[#4338ca] focus:ring-2 focus:ring-[#4338ca]/15"
-                        />
+                        <div className="flex gap-2">
+                          <select
+                            id="auth-country-code"
+                            aria-label="Country code"
+                            value={countryIso}
+                            onChange={(e) => setCountryIso(e.target.value)}
+                            className="h-11 px-2.5 rounded-xl bg-white/75 border border-indigo-200/80 text-sm text-[#111936] transition-all focus:outline-none focus:bg-white focus:border-[#4338ca] focus:ring-2 focus:ring-[#4338ca]/15 shrink-0 cursor-pointer"
+                          >
+                            {COUNTRY_CODES.map((c) => (
+                              <option key={c.iso} value={c.iso}>
+                                {c.flag} {c.dialCode} ({c.iso})
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            id="auth-contact"
+                            type="tel"
+                            value={contactDetails}
+                            onChange={(e) => setContactDetails(e.target.value)}
+                            placeholder="98765 43210"
+                            className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-white/75 border border-indigo-200/80 text-sm text-[#111936] placeholder-slate-400 transition-all focus:outline-none focus:bg-white focus:border-[#4338ca] focus:ring-2 focus:ring-[#4338ca]/15"
+                          />
+                        </div>
                       </div>
                     </div>
                   )}

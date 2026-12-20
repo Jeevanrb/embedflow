@@ -746,9 +746,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    // Transparent scene background so the live mouse-reactive LavenderSmokeCanvas shines through
-    scene.background = null;
-    scene.fog = new THREE.FogExp2('#efe8ff', 0.012);
+    scene.background = new THREE.Color('#e8eeff');
+    scene.fog = new THREE.FogExp2('#dde6ff', 0.02);
 
     // Real studio environment reflections so all metals, clearcoat panels & glass eyes genuinely SHINE
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -759,21 +758,21 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
     camera.position.set(0, 2.25, 9.4);
 
-    // Vivid OLED-bright lavender-tinted studio lighting
-    scene.add(new THREE.HemisphereLight('#ffffff', '#b39af7', 1.9));
+    // Vivid OLED-bright studio lighting
+    scene.add(new THREE.HemisphereLight('#ffffff', '#8fa6ff', 1.85));
     const keyLight = new THREE.DirectionalLight('#fffef8', 2.35);
     keyLight.position.set(6, 12, 10);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#c4b5fd', 1.75);
+    const rimLight = new THREE.DirectionalLight('#a5b4fc', 1.65);
     rimLight.position.set(-10, 7, -8);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight('#f3e8ff', 1.0);
+    const fillLight = new THREE.DirectionalLight('#e0f2fe', 0.95);
     fillLight.position.set(-6, 4, 12);
     scene.add(fillLight);
 
-    // Undulating Satin Lavender Mountains
+    // Undulating Satin Periwinkle Mountains
     const hillGeo = new THREE.PlaneGeometry(120, 62, 84, 48);
     hillGeo.rotateX(-Math.PI / 2);
     const posAttr = hillGeo.attributes.position as THREE.BufferAttribute;
@@ -790,34 +789,22 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     hillGeo.computeVertexNormals();
     const hills = new THREE.Mesh(
       hillGeo,
-      new THREE.MeshStandardMaterial({
-        color: '#cbb9f8',
-        roughness: 0.65,
-        metalness: 0.06,
-        transparent: true,
-        opacity: 0.78,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#b9c8f5', roughness: 0.62, metalness: 0.08 }),
     );
     hills.position.set(0, -0.35, -24);
     scene.add(hills);
 
-    // Translucent frosted lavender floor & subtle grid so smoke drifts softly beneath
+    // Reflective frosted floor & subtle grid
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(140, 140).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({
-        color: '#ebe2ff',
-        roughness: 0.34,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0.38,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#ced9f8', roughness: 0.34, metalness: 0.12 }),
     );
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(90, 36, '#9c82ef', '#c4b5fd');
+    const grid = new THREE.GridHelper(90, 36, '#7f93de', '#a4b5ec');
     grid.position.y = 0.015;
     (grid.material as THREE.Material).transparent = true;
-    (grid.material as THREE.Material).opacity = 0.24;
+    (grid.material as THREE.Material).opacity = 0.28;
     scene.add(grid);
 
     // CENTRAL 3D BOT standing DIRECTLY on the ground (no cubical pedestal!)
@@ -1314,7 +1301,10 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="fixed inset-0 z-0 pointer-events-none bg-transparent"
+      className="fixed inset-0 z-0 pointer-events-none"
+      style={{
+        background: 'linear-gradient(180deg, #dde4fb 0%, #cfd9f8 65%, #9caee8 100%)',
+      }}
     />
   );
 }

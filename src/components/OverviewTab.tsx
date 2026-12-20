@@ -194,15 +194,15 @@ export function OverviewTab({ website, overview, loading, onNavigate }: Overview
           </ScrollReveal>
         </div>
 
-        {/* Luminous flare bridge into lavender smoke canvas */}
+        {/* Luminous flare bridge into white section */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent via-purple-200/40 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent via-purple-200/40 to-white"
         />
       </section>
 
-      {/* SECTION 3: Transparent over Live Lavender Smoke with Central Iridescent AI Core & Live Metrics */}
-      <section id="client-live-workspace" className="scroll-mt-24 bg-transparent text-slate-900 px-4 sm:px-8 pt-16 pb-10">
+      {/* SECTION 3: Bright White Canvas with Central Iridescent AI Core & Live Metrics */}
+      <section id="client-live-workspace" className="scroll-mt-24 bg-white text-slate-900 px-4 sm:px-8 pt-16 pb-10">
         <div className="max-w-[1200px] mx-auto">
           <ScrollReveal>
             <div className="text-center max-w-2xl mx-auto">
@@ -341,7 +341,7 @@ export function OverviewTab({ website, overview, loading, onNavigate }: Overview
       </section>
 
       {/* SECTION 4: Flowing 3D Ribbon Wave & Staggered Pipeline */}
-      <section className="relative bg-transparent text-slate-900 pt-12 pb-20 overflow-hidden">
+      <section className="relative bg-white text-slate-900 pt-12 pb-20 overflow-hidden">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-8 relative z-10">
           <ScrollReveal>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6 items-start">
