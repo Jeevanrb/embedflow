@@ -105,7 +105,7 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
 
   return (
     /* No CSS transform on outer wrapper so position:fixed children stay pinned accurately */
-    <div ref={scrollContainerRef} className="relative z-10 min-h-[680vh] text-[#161925]">
+    <div ref={scrollContainerRef} className="relative z-10 min-h-[780vh] text-[#161925]">
       {/* MINIMAL FROSTED GLASS HEADER */}
       <header
         className="fixed top-0 inset-x-0 z-40 h-20 px-6 sm:px-10 lg:px-14 flex items-center justify-between"

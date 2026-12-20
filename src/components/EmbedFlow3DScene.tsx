@@ -372,53 +372,156 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     (grid.material as THREE.Material).opacity = 0.16;
     scene.add(grid);
 
-    // CENTRAL BOT: Load newly attached EVE 3D GLB model (/models/eve.glb)
+    // CENTRAL BOT: Load EVE 3D GLB (/models/eve.glb) and split her floating arms into independent pivots
     let eveRoot: THREE.Group | null = null;
+    let eveLeftArm: THREE.Group | null = null;
+    let eveRightArm: THREE.Group | null = null;
+    let smoothArmL = 0;
+    let smoothArmR = 0;
+
+    const splitMeshByArms = (
+      mesh: THREE.Mesh,
+      material: THREE.Material,
+    ): { bodyGeo: THREE.BufferGeometry; leftGeo: THREE.BufferGeometry; rightGeo: THREE.BufferGeometry } => {
+      const geo = mesh.geometry;
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      const norm = geo.attributes.normal as THREE.BufferAttribute | undefined;
+      const uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
+      const index = geo.index;
+      const triCount = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
+
+      const bodyP: number[] = [];
+      const bodyN: number[] = [];
+      const bodyU: number[] = [];
+      const leftP: number[] = [];
+      const leftN: number[] = [];
+      const leftU: number[] = [];
+      const rightP: number[] = [];
+      const rightN: number[] = [];
+      const rightU: number[] = [];
+
+      const pushVert = (arrP: number[], arrN: number[], arrU: number[], vi: number) => {
+        arrP.push(pos.getX(vi), pos.getY(vi), pos.getZ(vi));
+        if (norm) arrN.push(norm.getX(vi), norm.getY(vi), norm.getZ(vi));
+        if (uv) arrU.push(uv.getX(vi), uv.getY(vi));
+      };
+
+      for (let t = 0; t < triCount; t++) {
+        const a = index ? index.getX(t * 3) : t * 3;
+        const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+        const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+        const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+        const cy = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+
+        let targetP = bodyP;
+        let targetN = bodyN;
+        let targetU = bodyU;
+        if (cy > 0.14 && cy < 0.88 && cx < -0.302) {
+          targetP = leftP;
+          targetN = leftN;
+          targetU = leftU;
+        } else if (cy > 0.14 && cy < 0.88 && cx > 0.302) {
+          targetP = rightP;
+          targetN = rightN;
+          targetU = rightU;
+        }
+        pushVert(targetP, targetN, targetU, a);
+        pushVert(targetP, targetN, targetU, b);
+        pushVert(targetP, targetN, targetU, c);
+      }
+
+      const makeGeo = (pArr: number[], nArr: number[], uArr: number[]) => {
+        const g = new THREE.BufferGeometry();
+        if (pArr.length > 0) {
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
+          if (nArr.length === pArr.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
+          if (uArr.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
+        }
+        return g;
+      };
+
+      void material;
+      return {
+        bodyGeo: makeGeo(bodyP, bodyN, bodyU),
+        leftGeo: makeGeo(leftP, leftN, leftU),
+        rightGeo: makeGeo(rightP, rightN, rightU),
+      };
+    };
+
     const gltfLoader = new GLTFLoader();
     gltfLoader.load('/models/eve.glb', (gltf) => {
-      const model = gltf.scene;
-      const box = new THREE.Box3().setFromObject(model);
+      const rawModel = gltf.scene;
+      rawModel.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(rawModel);
       const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
       box.getSize(size);
+      box.getCenter(center);
       const maxDim = Math.max(size.x, size.y, size.z) || 1;
       const scale = 2.75 / maxDim;
-      model.scale.setScalar(scale);
 
-      const scaledBox = new THREE.Box3().setFromObject(model);
-      const scaledCenter = new THREE.Vector3();
-      scaledBox.getCenter(scaledCenter);
-      model.position.x -= scaledCenter.x;
-      model.position.z -= scaledCenter.z;
-      model.position.y -= scaledBox.min.y;
+      const wrapper = new THREE.Group();
+      wrapper.scale.setScalar(scale);
 
-      // Upgrade lambert2 into glossy pearl porcelain preserving original texture map
-      model.traverse((child) => {
+      const bodyGroup = new THREE.Group();
+      const lArmPivot = new THREE.Group();
+      lArmPivot.position.set(-0.32, 0.78, 0.04);
+      const rArmPivot = new THREE.Group();
+      rArmPivot.position.set(0.32, 0.78, 0.04);
+
+      rawModel.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
           const mesh = child as THREE.Mesh;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          const upgraded = mats.map((m) => {
-            const src = m as THREE.MeshStandardMaterial;
-            return new THREE.MeshPhysicalMaterial({
-              map: src.map ?? null,
-              color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
-              roughness: 0.14,
-              metalness: 0.06,
-              clearcoat: 1.0,
-              clearcoatRoughness: 0.06,
-              envMapIntensity: 1.85,
-            });
+          const src = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+          const mat = new THREE.MeshPhysicalMaterial({
+            map: src.map ?? null,
+            color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
+            roughness: 0.14,
+            metalness: 0.06,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.06,
+            envMapIntensity: 1.85,
+            side: THREE.DoubleSide,
           });
-          mesh.material = Array.isArray(mesh.material) ? upgraded : upgraded[0];
+
+          const { bodyGeo, leftGeo, rightGeo } = splitMeshByArms(mesh, mat);
+          if (bodyGeo.attributes.position) {
+            const bm = new THREE.Mesh(bodyGeo, mat);
+            bm.castShadow = true;
+            bm.receiveShadow = true;
+            bodyGroup.add(bm);
+          }
+          if (leftGeo.attributes.position) {
+            leftGeo.translate(0.32, -0.78, -0.04);
+            const lm = new THREE.Mesh(leftGeo, mat);
+            lm.castShadow = true;
+            lm.receiveShadow = true;
+            lArmPivot.add(lm);
+          }
+          if (rightGeo.attributes.position) {
+            rightGeo.translate(-0.32, -0.78, -0.04);
+            const rm = new THREE.Mesh(rightGeo, mat);
+            rm.castShadow = true;
+            rm.receiveShadow = true;
+            rArmPivot.add(rm);
+          }
         }
       });
 
-      const wrapper = new THREE.Group();
-      wrapper.position.set(0, 0.28, 0);
-      wrapper.add(model);
-      scene.add(wrapper);
-      eveRoot = wrapper;
+      const inner = new THREE.Group();
+      inner.position.set(-center.x, -box.min.y, -center.z);
+      inner.add(bodyGroup, lArmPivot, rArmPivot);
+      wrapper.add(inner);
+
+      const containerGroup = new THREE.Group();
+      containerGroup.position.set(0, 0.28, 0);
+      containerGroup.add(wrapper);
+      scene.add(containerGroup);
+
+      eveRoot = containerGroup;
+      eveLeftArm = lArmPivot;
+      eveRightArm = rArmPivot;
     });
 
     // 4 Feature Nodes arranged around EVE
@@ -558,7 +661,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         new THREE.Vector3(0.0, 4.4, 5.2),    // mid-arc bridge
         new THREE.Vector3(4.9, 3.45, 3.5),   // 3: Feature 3 — right orbit
         new THREE.Vector3(5.4, 2.1, 6.4),    // 4: Feature 4 — low right angle
-        new THREE.Vector3(0.0, 5.1, 16.5),   // 5: Grand wide pullback
+        new THREE.Vector3(0.0, 5.2, 18.8),   // 5: Grand FAR pullback (all 4 features + both hands neutral)
       ],
       false,
       'centripetal',
@@ -633,34 +736,42 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         f4.bolt.rotation.z = Math.sin(t * 1.6) * 0.08;
       }
 
-      // Graceful EVE hover + calm directional turn toward active feature
+      // STRICT ONE-HAND POINTING:
+      // Left-side features (0.11..0.45): ONLY left arm lifts & points; right arm returns to rest (0).
+      // Right-side features (0.45..0.78): ONLY right arm lifts & points; left arm returns to rest (0).
+      // Hero (< 0.11) & Wide pullback (>= 0.78): BOTH hands return to original neutral rest position (0).
+      const isLeftFeature = !authModeRef.current && p >= 0.11 && p < 0.45;
+      const isRightFeature = !authModeRef.current && p >= 0.45 && p < 0.78;
+      smoothArmL += ((isLeftFeature ? 1.0 : 0.0) - smoothArmL) * 0.085;
+      smoothArmR += ((isRightFeature ? 1.0 : 0.0) - smoothArmR) * 0.085;
+
       let targetYaw = 0;
       let targetTiltZ = 0;
-      if (!authModeRef.current && p >= 0.11 && p < 0.78) {
-        if (p < 0.28) {
-          targetYaw = -0.36;
-          targetTiltZ = 0.05;
-        } else if (p < 0.45) {
-          targetYaw = -0.24;
-          targetTiltZ = 0.035;
-        } else if (p < 0.62) {
-          targetYaw = 0.24;
-          targetTiltZ = -0.035;
-        } else {
-          targetYaw = 0.36;
-          targetTiltZ = -0.05;
-        }
+      if (isLeftFeature) {
+        targetYaw = p < 0.28 ? -0.34 : -0.22;
+        targetTiltZ = p < 0.28 ? 0.04 : 0.025;
+      } else if (isRightFeature) {
+        targetYaw = p < 0.62 ? 0.22 : 0.34;
+        targetTiltZ = p < 0.62 ? -0.025 : -0.04;
       }
       if (eveRoot) {
-        eveRoot.rotation.y += (targetYaw - eveRoot.rotation.y) * 0.075;
+        eveRoot.rotation.y += (targetYaw - eveRoot.rotation.y) * 0.07;
         eveRoot.rotation.z += (targetTiltZ - eveRoot.rotation.z) * 0.07;
         eveRoot.position.y = prefersReduced ? 0.28 : 0.28 + Math.sin(t * 1.8) * 0.085;
       }
+      if (eveLeftArm) {
+        eveLeftArm.rotation.z = -smoothArmL * 0.78;
+        eveLeftArm.rotation.x = -smoothArmL * 0.32;
+      }
+      if (eveRightArm) {
+        eveRightArm.rotation.z = smoothArmR * 0.78;
+        eveRightArm.rotation.x = -smoothArmR * 0.32;
+      }
 
-      // Camera spline + slow silky un-rushed optical glide into EVE's visor (0.87..0.99)
+      // Camera spline + slow, un-rushed, silky cinematic glide with wind/force into EVE's visor (0.86..0.99)
       let targetFov = 40;
       let targetRoll = 0;
-      const diveT = authModeRef.current ? 0 : smoothstep(0.87, 0.99, p);
+      const diveT = authModeRef.current ? 0 : smoothstep(0.86, 0.99, p);
       const windIntensity = authModeRef.current ? 0 : Math.sin(diveT * Math.PI);
 
       if (authModeRef.current) {
@@ -670,21 +781,21 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetLook.set(0, 1.9, -1.2);
         targetFov = 42;
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.01;
-      } else if (p > 0.87) {
+      } else if (p > 0.86) {
         const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10);
-        targetPos.set(0, lerp(5.1, 2.25, accel), lerp(16.5, 1.4, accel));
-        targetLook.set(0, lerp(1.75, 2.25, accel), 0.15);
-        targetFov = 42 + windIntensity * 14;
-        targetRoll = prefersReduced ? 0 : windIntensity * 0.016;
+        targetPos.set(0, lerp(5.2, 2.25, accel), lerp(18.8, 1.35, accel));
+        targetLook.set(0, lerp(1.7, 2.25, accel), 0.15);
+        targetFov = 42 + windIntensity * 16;
+        targetRoll = prefersReduced ? 0 : windIntensity * 0.02;
       } else {
-        const splineU = clamp(p / 0.87, 0, 1);
+        const splineU = clamp(p / 0.86, 0, 1);
         camCurve.getPointAt(splineU, targetPos);
         lookCurve.getPointAt(splineU, targetLook);
         if (!prefersReduced) {
           targetPos.x += Math.sin(t * 0.45) * 0.12 + pointerX * 0.36;
           targetPos.y += Math.cos(t * 0.38) * 0.08 - pointerY * 0.16;
         }
-        targetFov = splineU < 0.2 ? 42 : 38 + Math.sin(splineU * Math.PI) * 3.5 + (splineU > 0.82 ? (splineU - 0.82) * 20 : 0);
+        targetFov = splineU < 0.2 ? 42 : 38 + Math.sin(splineU * Math.PI) * 3.5 + (splineU > 0.8 ? (splineU - 0.8) * 20 : 0);
         if (splineU > 0.08 && splineU < 0.46) {
           targetRoll = -0.022 * Math.sin(((splineU - 0.08) / 0.38) * Math.PI);
         } else if (splineU >= 0.5 && splineU < 0.88) {
@@ -692,7 +803,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         }
       }
 
-      streakMat.opacity = prefersReduced ? 0 : windIntensity * 0.52;
+      streakMat.opacity = prefersReduced ? 0 : windIntensity * 0.65;
       if (streakMat.opacity > 0.01) {
         const arr = streakGeo.attributes.position.array as Float32Array;
         const dt = 0.016;

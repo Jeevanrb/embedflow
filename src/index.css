@@ -228,23 +228,23 @@
 @keyframes loginCinematicUnveil {
   0% {
     opacity: 0;
-    filter: blur(14px);
-    transform: translate3d(0, 10px, 0) scale(1.045);
+    filter: blur(18px);
+    transform: translate3d(0, 14px, 0) scale(1.06);
   }
-  55% {
-    opacity: 0.96;
-    filter: blur(2px);
+  50% {
+    opacity: 0.92;
+    filter: blur(3px);
   }
   100% {
     opacity: 1;
     filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
-    box-shadow: 0 30px 90px rgba(67, 56, 202, 0.2);
+    box-shadow: 0 30px 90px rgba(162, 128, 137, 0.18);
   }
 }
 
 .login-burst-pop {
-  animation: loginCinematicUnveil 0.95s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: loginCinematicUnveil 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: opacity, transform, filter;
 }
 
