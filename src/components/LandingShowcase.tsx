@@ -112,9 +112,9 @@ export function LandingShowcase({
       // Place cleanly PAST the actual outer rim of the 3D circular symbol with generous breathing space
       const edgeGap = 54;
       const px = Math.max(28, sx + radiusPx + edgeGap);
-      // Utilize the full open space available to the right of the symbol (up to 480px wide)
-      const availW = Math.max(240, vw - px - 68);
-      const panelW = Math.min(480, availW);
+      // Utilize the full open space available to the right of the symbol with generous clearance before the scroll dots
+      const availW = Math.max(240, vw - px - 92);
+      const panelW = Math.min(460, availW);
       el.style.maxWidth = `${Math.round(panelW)}px`;
       el.style.width = `${Math.round(panelW)}px`;
 
@@ -233,16 +233,24 @@ export function LandingShowcase({
         </button>
       </header>
 
-      {/* RIGHT-EDGE MINIMAL SCROLL DOTS */}
+      {/* RIGHT-EDGE MINIMAL SCROLL DOTS (Hero + 4 Features + 5th Scroll Overview/Login) */}
       <aside className="fixed right-5 sm:right-8 top-1/2 -translate-y-1/2 z-40 hidden sm:flex flex-col items-center gap-3">
-        {[0, 0.19, 0.36, 0.53, 0.72].map((targetP, idx) => {
-          const active = idx === activeIndex;
+        {[
+          { targetP: 0, label: 'Hero' },
+          { targetP: 0.19, label: FEATURES[1].title },
+          { targetP: 0.36, label: FEATURES[2].title },
+          { targetP: 0.53, label: FEATURES[3].title },
+          { targetP: 0.72, label: FEATURES[4].title },
+          { targetP: 0.82, label: 'Overview & Login' },
+        ].map(({ targetP, label }, idx) => {
+          const active = idx === 5 ? activeIndex === -1 : idx === activeIndex;
           return (
             <button
               key={idx}
               type="button"
               onClick={() => jumpToProgress(targetP)}
-              aria-label={`Jump to ${FEATURES[idx].title}`}
+              aria-label={`Jump to ${label}`}
+              title={label}
               className="w-5 h-5 flex items-center justify-center cursor-pointer"
             >
               <span

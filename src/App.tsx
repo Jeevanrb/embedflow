@@ -2,37 +2,38 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { AnimatePresence, motion } from 'motion/react';
 import { Plus } from 'lucide-react';
 import { api, setAuthToken } from './api';
-import { clearTabCache, setCachedConfig, setCachedConversations } from './lib/tabCache';
+import { clearTabCache, setCachedConfig, setCachedConversations, setCachedKnowledge } from './lib/tabCache';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { AiBurstTransition } from './components/AiBurstTransition';
 import { AuthScreen } from './components/AuthScreen';
 import { LandingShowcase, type FeatureScreenAnchor } from './components/LandingShowcase';
 import { TopNav } from './components/TopNav';
 
+const loadAdminOverviewTab = () =>
+  import('./components/AdminOverviewTab').then((m) => ({ default: m.AdminOverviewTab }));
+const loadAdminWidgetTab = () =>
+  import('./components/AdminWidgetTab').then((m) => ({ default: m.AdminWidgetTab }));
+const loadConfigTab = () =>
+  import('./components/ConfigTab').then((m) => ({ default: m.ConfigTab }));
+const loadConversationsTab = () =>
+  import('./components/ConversationsTab').then((m) => ({ default: m.ConversationsTab }));
+const loadKnowledgeTab = () =>
+  import('./components/KnowledgeTab').then((m) => ({ default: m.KnowledgeTab }));
+const loadOverviewTab = () =>
+  import('./components/OverviewTab').then((m) => ({ default: m.OverviewTab }));
+const loadWebsitesTab = () =>
+  import('./components/WebsitesTab').then((m) => ({ default: m.WebsitesTab }));
+
 const EmbedFlow3DScene = lazy(() =>
   import('./components/EmbedFlow3DScene').then((m) => ({ default: m.EmbedFlow3DScene })),
 );
-const AdminOverviewTab = lazy(() =>
-  import('./components/AdminOverviewTab').then((m) => ({ default: m.AdminOverviewTab })),
-);
-const AdminWidgetTab = lazy(() =>
-  import('./components/AdminWidgetTab').then((m) => ({ default: m.AdminWidgetTab })),
-);
-const ConfigTab = lazy(() =>
-  import('./components/ConfigTab').then((m) => ({ default: m.ConfigTab })),
-);
-const ConversationsTab = lazy(() =>
-  import('./components/ConversationsTab').then((m) => ({ default: m.ConversationsTab })),
-);
-const KnowledgeTab = lazy(() =>
-  import('./components/KnowledgeTab').then((m) => ({ default: m.KnowledgeTab })),
-);
-const OverviewTab = lazy(() =>
-  import('./components/OverviewTab').then((m) => ({ default: m.OverviewTab })),
-);
-const WebsitesTab = lazy(() =>
-  import('./components/WebsitesTab').then((m) => ({ default: m.WebsitesTab })),
-);
+const AdminOverviewTab = lazy(loadAdminOverviewTab);
+const AdminWidgetTab = lazy(loadAdminWidgetTab);
+const ConfigTab = lazy(loadConfigTab);
+const ConversationsTab = lazy(loadConversationsTab);
+const KnowledgeTab = lazy(loadKnowledgeTab);
+const OverviewTab = lazy(loadOverviewTab);
+const WebsitesTab = lazy(loadWebsitesTab);
 import type {
   AdminOverviewResponse,
   AdminProfile,
@@ -120,6 +121,14 @@ export default function App() {
 
   useEffect(() => {
     if (!owner) return;
+    // Warm all Client tab JS chunks immediately so every tab opens instantaneously
+    void Promise.all([
+      loadOverviewTab(),
+      loadWebsitesTab(),
+      loadKnowledgeTab(),
+      loadConfigTab(),
+      loadConversationsTab(),
+    ]).catch(() => {});
     void loadWebsites();
   }, [owner, loadWebsites]);
 
@@ -129,7 +138,11 @@ export default function App() {
       return;
     }
     void loadOverview(activeWebsiteId);
-    // Background prefetch Config and Conversations so tab switches render instantly
+    // Background prefetch Knowledge, Config, and Conversations so tab switches render instantly
+    void api
+      .listKnowledge(activeWebsiteId)
+      .then((res) => setCachedKnowledge(activeWebsiteId, res.documents))
+      .catch(() => {});
     void api
       .getConfig(activeWebsiteId)
       .then((res) => setCachedConfig(activeWebsiteId, res.config))
@@ -158,6 +171,8 @@ export default function App() {
 
   useEffect(() => {
     if (!admin) return;
+    // Warm both Admin tab JS chunks immediately on sign-in
+    void Promise.all([loadAdminOverviewTab(), loadAdminWidgetTab()]).catch(() => {});
     void loadAdminOverview();
   }, [admin, loadAdminOverview]);
 

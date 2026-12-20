@@ -109,10 +109,19 @@ export function createSecureBotApp(db: DatabaseClient): Express {
   app.use('/api/websites/:websiteId/security', createSecurityRouter(db));
   app.use('/api/security', createModelAdminRouter(db));
 
-  // Global safe error handler
+  // Global safe error handler (never leak internal DB/stack details in 500 responses)
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    res.status(500).json({ error: message });
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    if (status >= 500) {
+      console.error('[SecureBot Error]', err);
+      res.status(500).json({ error: 'Internal server error' });
+      return;
+    }
+    const message = err instanceof Error ? err.message : 'Request failed';
+    res.status(status).json({ error: message });
   });
 
   return app;

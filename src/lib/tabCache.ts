@@ -1,6 +1,7 @@
-import type { ChatbotConfig, ConversationMessage, ConversationSummary } from '../types';
+import type { ChatbotConfig, ConversationMessage, ConversationSummary, KnowledgeDoc } from '../types';
 
 const configCache = new Map<string, ChatbotConfig>();
+const knowledgeCache = new Map<string, KnowledgeDoc[]>();
 const conversationsCache = new Map<string, ConversationSummary[]>();
 const messagesCache = new Map<string, ConversationMessage[]>();
 
@@ -10,6 +11,14 @@ export function getCachedConfig(websiteId: string): ChatbotConfig | undefined {
 
 export function setCachedConfig(websiteId: string, config: ChatbotConfig): void {
   configCache.set(websiteId, config);
+}
+
+export function getCachedKnowledge(websiteId: string): KnowledgeDoc[] | undefined {
+  return knowledgeCache.get(websiteId);
+}
+
+export function setCachedKnowledge(websiteId: string, docs: KnowledgeDoc[]): void {
+  knowledgeCache.set(websiteId, docs);
 }
 
 export function getCachedConversations(websiteId: string): ConversationSummary[] | undefined {
@@ -34,6 +43,7 @@ export function setCachedMessages(
 
 export function clearTabCache(): void {
   configCache.clear();
+  knowledgeCache.clear();
   conversationsCache.clear();
   messagesCache.clear();
 }

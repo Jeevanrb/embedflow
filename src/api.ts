@@ -18,9 +18,12 @@ const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '
 
 // Keep session token strictly in memory (never localStorage or sessionStorage)
 let inMemoryToken: string | null = null;
+const inFlightGets = new Map<string, Promise<unknown>>();
+const REQUEST_TIMEOUT_MS = 20000;
 
 export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
+  if (!token) inFlightGets.clear();
 }
 
 export function getAuthToken(): string | null {
@@ -28,25 +31,53 @@ export function getAuthToken(): string | null {
 }
 
 async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (inMemoryToken) {
-    headers.set('Authorization', `Bearer ${inMemoryToken}`);
-  }
-  if (!(init.body instanceof FormData) && !headers.has('Content-Type') && init.body) {
-    headers.set('Content-Type', 'application/json');
-  }
-
+  const method = (init.method || 'GET').toUpperCase();
   const targetUrl = /^https?:\/\//i.test(url) ? url : `${API_BASE}${url}`;
-  const res = await fetch(targetUrl, {
-    ...init,
-    headers,
-  });
+  const dedupeKey = method === 'GET' ? `${inMemoryToken ? 'auth' : 'anon'}:${targetUrl}` : null;
 
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) {
-    throw new Error(typeof data.error === 'string' ? data.error : `Request failed (${res.status})`);
+  if (dedupeKey && inFlightGets.has(dedupeKey)) {
+    return inFlightGets.get(dedupeKey) as Promise<T>;
   }
-  return data as T;
+
+  const execute = async (): Promise<T> => {
+    const headers = new Headers(init.headers);
+    if (inMemoryToken) {
+      headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    }
+    if (!(init.body instanceof FormData) && !headers.has('Content-Type') && init.body) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    const controller = new AbortController();
+    const timer = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(targetUrl, {
+        ...init,
+        headers,
+        signal: init.signal ?? controller.signal,
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        throw new Error(typeof data.error === 'string' ? data.error : `Request failed (${res.status})`);
+      }
+      return data as T;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error('Request timed out. Please check your connection and try again.');
+      }
+      throw err;
+    } finally {
+      globalThis.clearTimeout(timer);
+    }
+  };
+
+  const promise = execute();
+  if (dedupeKey) {
+    inFlightGets.set(dedupeKey, promise);
+    promise.finally(() => inFlightGets.delete(dedupeKey)).catch(() => {});
+  }
+  return promise;
 }
 
 export const api = {
