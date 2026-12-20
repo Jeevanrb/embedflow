@@ -2,6 +2,13 @@
 
 @layer base {
   :root {
+    --bright-blue: #51e2f5;
+    --blue-green: #9df9ef;
+    --dusty-white: #edf756;
+    --pink-sand: #ffa8B6;
+    --dark-sand: #a28089;
+    --ink-dark: #161925;
+    --ink-muted: #525866;
     --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
     --font-display: 'Inter Tight', 'Helvetica Neue', Helvetica, Arial, sans-serif;
     --font-body: 'Inter Tight', 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -16,8 +23,16 @@
   body {
     font-family: var(--font-body);
     font-weight: 400;
-    background-color: #07060f;
-    color: #0f172a;
+    color: var(--ink-dark);
+    background-color: #f7fbfc;
+    background-image:
+      radial-gradient(at 8% 12%, rgba(157, 249, 239, 0.45) 0px, transparent 50%),
+      radial-gradient(at 92% 10%, rgba(255, 168, 182, 0.42) 0px, transparent 52%),
+      radial-gradient(at 80% 55%, rgba(81, 226, 245, 0.30) 0px, transparent 50%),
+      radial-gradient(at 12% 88%, rgba(237, 247, 86, 0.28) 0px, transparent 50%),
+      radial-gradient(at 52% 95%, rgba(162, 128, 137, 0.22) 0px, transparent 55%);
+    background-attachment: fixed;
+    min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
@@ -40,6 +55,14 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+  box-shadow: 0 12px 32px rgba(162, 128, 137, 0.12);
 }
 
 .headline-balance {

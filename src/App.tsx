@@ -231,8 +231,9 @@ export default function App() {
             <div
               className="fixed inset-0 z-0 pointer-events-none"
               style={{
-                background:
-                  'linear-gradient(180deg, #ff1d58 0%, #f75990 28%, #fff685 50%, #00DDFF 68%, #0049B7 100%)',
+                backgroundColor: '#f7fbfc',
+                backgroundImage:
+                  'radial-gradient(at 8% 12%, rgba(157, 249, 239, 0.45) 0px, transparent 50%), radial-gradient(at 92% 10%, rgba(255, 168, 182, 0.42) 0px, transparent 52%), radial-gradient(at 80% 55%, rgba(81, 226, 245, 0.30) 0px, transparent 50%), radial-gradient(at 12% 88%, rgba(237, 247, 86, 0.28) 0px, transparent 50%), radial-gradient(at 52% 95%, rgba(162, 128, 137, 0.22) 0px, transparent 55%)',
               }}
             />
           }
@@ -285,7 +286,7 @@ export default function App() {
           label={burstLabel}
           onComplete={handleBurstComplete}
         />
-        <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
+        <div className="min-h-screen flex flex-col bg-transparent text-[#161925] relative workspace-reveal">
           <TopNav
             mode="admin"
             user={admin}
@@ -340,7 +341,7 @@ export default function App() {
         label={burstLabel}
         onComplete={handleBurstComplete}
       />
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative workspace-reveal">
+      <div className="min-h-screen flex flex-col bg-transparent text-[#161925] relative workspace-reveal">
         <TopNav
           mode="client"
           user={owner}
