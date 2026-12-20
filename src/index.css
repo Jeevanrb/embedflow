@@ -51,16 +51,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hero-cotton-candy-bg {
-  background-color: #f7fbfc;
-  background-image:
-    radial-gradient(at 8% 12%, rgba(157, 249, 239, 0.60) 0px, transparent 52%),
-    radial-gradient(at 92% 10%, rgba(255, 168, 182, 0.55) 0px, transparent 54%),
-    radial-gradient(at 50% 42%, rgba(237, 247, 86, 0.28) 0px, transparent 48%),
-    radial-gradient(at 78% 60%, rgba(81, 226, 245, 0.35) 0px, transparent 50%),
-    radial-gradient(at 45% 95%, rgba(162, 128, 137, 0.20) 0px, transparent 55%);
-}
-
 .glass-card {
   background: rgba(255, 255, 255, 0.80);
   backdrop-filter: blur(16px);

@@ -226,7 +226,7 @@ export default function App() {
     const isAuthOpen = showAuth || recoveryMode;
     return (
       <div className="relative min-h-screen">
-        <Suspense fallback={<div className="cc-theme-root" aria-hidden="true" />}>
+        <Suspense fallback={<div className="fixed inset-0 z-0 pointer-events-none bg-[#e8fbf8]" aria-hidden="true" />}>
           <EmbedFlow3DScene scrollProgress={landingProgress} authMode={isAuthOpen} />
         </Suspense>
         {!isAuthOpen ? (

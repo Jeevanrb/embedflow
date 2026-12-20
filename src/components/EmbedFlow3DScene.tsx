@@ -2,9 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { createCottonCandySky } from '../theme/CottonCandySky';
-import { createRipplingWaterFloor } from '../theme/RipplingWaterFloor';
-import '../theme/cottonCandyTheme.css';
+import { InteractiveWaterRipple } from './InteractiveWaterRipple';
 
 interface EmbedFlow3DSceneProps {
   /** 0..1 continuous scroll progress through the showcase */
@@ -335,24 +333,23 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     scene.environment = envTarget.texture;
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 500);
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
     // Start FAR & WIDE on Hero; camera dollies NEAR as scrolling begins
     camera.position.set(0, 4.4, 17.6);
 
-    // Cotton-Candy SkyDome, SunBeams, DriftingClouds, PastelLights, BotUnderGlow & Bokeh (from src/theme/)
-    const sky = createCottonCandySky({ botXZ: [0, 0], waterY: 0.0, bokehCount: 56 });
-    scene.add(sky.group);
+    // Clean airy studio lighting for EVE & feature nodes over the Interactive WebGL2 Water Ripple background
+    scene.add(new THREE.HemisphereLight('#ffffff', '#ffa8B6', 1.55));
+    const keyLight = new THREE.DirectionalLight('#ffffff', 2.05);
+    keyLight.position.set(6, 12, 10);
+    scene.add(keyLight);
 
-    // Real-time planar reflector with live ripple distortion RT + caustics + horizon fog (6.0s concentric rings)
-    const water = createRipplingWaterFloor({
-      botXZ: [0, 0],
-      waterY: 0.0,
-      size: 400,
-      reflectorResolution: 512,
-      reflectionStrength: 0.9,
-      reflectionDistortion: 0.2,
-    });
-    scene.add(water.group);
+    const rimLight = new THREE.DirectionalLight(PALETTE.brightBlue, 1.45);
+    rimLight.position.set(-10, 7, -8);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(PALETTE.blueGreen, 0.95);
+    fillLight.position.set(-6, 4, 12);
+    scene.add(fillLight);
 
     // CENTRAL BOT: Load EVE 3D GLB (/models/eve.glb) and separate her WHOLE arms via pooled connected-component analysis
     let eveRoot: THREE.Group | null = null;
@@ -771,8 +768,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       const p = clamp(progressRef.current, 0, 1);
 
       const envTime = prefersReduced ? 0 : t;
-      sky.update(envTime, camera, window.innerHeight, window.innerWidth, renderer.getPixelRatio());
-      water.update(renderer, envTime);
+      void envTime;
 
       const reveals = [
         smoothstep(0.10, 0.19, p),
@@ -931,8 +927,6 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
-      sky.dispose();
-      water.dispose();
       renderer.dispose();
       streakGeo.dispose();
       streakMat.dispose();
@@ -944,11 +938,20 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
   }, []);
 
   return (
-    <div
-      ref={containerRef}
-      aria-hidden="true"
-      className="cc-theme-root"
-      data-interactive="false"
-    />
+    <>
+      <InteractiveWaterRipple
+        imageUrl="/hero-bg.jpg"
+        horizonY={0}
+        damping={0.988}
+        refraction={0.06}
+        autoRippleIntervalMs={6000}
+        autoRippleOrigin={[0.5, 0.35]}
+      />
+      <div
+        ref={containerRef}
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none bg-transparent"
+      />
+    </>
   );
 }

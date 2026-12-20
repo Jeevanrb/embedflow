@@ -342,38 +342,112 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
             </div>
 
             {/* Custom Logo Image Import */}
-            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold text-slate-900">Or Import Custom Bot Logo (Any Image Format)</div>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Quality depends on the quality of the image uploaded. Max ~300 KB.
-                </p>
+            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">Or Import Custom Bot Logo (Any Image Format)</div>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Quality depends on the quality of the image uploaded. Max ~300 KB.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <label className="h-9 px-3.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm">
+                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{customAvatarUrl ? 'Change Logo' : 'Upload Logo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                  {customAvatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomAvatarUrl(null);
+                        markDirty();
+                      }}
+                      className="h-9 px-3 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <label className="h-9 px-3.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm">
-                  <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{customAvatarUrl ? 'Change Logo' : 'Upload Logo'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLogoUpload}
-                    className="sr-only"
-                  />
-                </label>
-                {customAvatarUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCustomAvatarUrl(null);
-                      markDirty();
-                    }}
-                    className="h-9 px-3 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    Remove
-                  </button>
-                )}
-              </div>
+
+              {customAvatarUrl && (
+                <div className="pt-4 border-t border-indigo-200/70">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">
+                      Uploaded Logo Live Preview
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                      Active on widget
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {/* Original Full Logo */}
+                    <div className="rounded-xl bg-white border border-slate-200 p-3 flex flex-col items-center justify-center gap-2 text-center">
+                      <div
+                        className="w-20 h-20 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden p-1"
+                        style={{
+                          backgroundImage:
+                            'linear-gradient(45deg, #f1f5f9 25%, transparent 25%), linear-gradient(-45deg, #f1f5f9 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f1f5f9 75%), linear-gradient(-45deg, transparent 75%, #f1f5f9 75%)',
+                          backgroundSize: '12px 12px',
+                          backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
+                        }}
+                      >
+                        <img
+                          src={customAvatarUrl}
+                          alt="Uploaded custom chatbot logo full preview"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <span className="text-[11px] font-medium text-slate-600">Original Logo</span>
+                    </div>
+
+                    {/* Floating Launcher Bubble Preview */}
+                    <div className="rounded-xl bg-white border border-slate-200 p-3 flex flex-col items-center justify-center gap-2 text-center">
+                      <div
+                        className="w-14 h-14 rounded-full p-1 shadow-lg flex items-center justify-center ring-4 ring-slate-100"
+                        style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : '#2563EB' }}
+                      >
+                        <img
+                          src={customAvatarUrl}
+                          alt="Launcher bubble logo preview"
+                          className="w-full h-full rounded-full object-cover bg-white"
+                        />
+                      </div>
+                      <span className="text-[11px] font-medium text-slate-600">Launcher Bubble</span>
+                    </div>
+
+                    {/* Chat Header Preview */}
+                    <div className="rounded-xl bg-white border border-slate-200 p-3 flex flex-col justify-center gap-2">
+                      <div
+                        className="rounded-xl px-3 py-2 flex items-center gap-2 text-white shadow-sm"
+                        style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : '#2563EB' }}
+                      >
+                        <img
+                          src={customAvatarUrl}
+                          alt="Chat header logo preview"
+                          className="w-8 h-8 rounded-full object-cover bg-white shrink-0 border border-white/40"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold truncate">
+                            {botName.trim() || `${website.name} Assistant`}
+                          </div>
+                          <div className="text-[9px] text-white/80 truncate">Online · Ready to help</div>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-medium text-slate-600 text-center">Chat Header</span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 
