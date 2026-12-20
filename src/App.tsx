@@ -77,6 +77,12 @@ export default function App() {
     setBurstActive(false);
   }, []);
 
+  const handleEnterAuth = useCallback((mode?: PortalMode) => {
+    if (mode) setPortalMode(mode);
+    window.scrollTo({ top: 0 });
+    setShowAuth(true);
+  }, []);
+
   const loadWebsites = useCallback(async (selectId?: string) => {
     const res = await api.listWebsites();
     setWebsites(res.websites);
@@ -259,11 +265,7 @@ export default function App() {
           <LandingShowcase
             featureAnchorsRef={featureAnchorsRef}
             onProgressChange={setLandingProgress}
-            onEnterAuth={(mode) => {
-              if (mode) setPortalMode(mode);
-              window.scrollTo({ top: 0 });
-              setShowAuth(true);
-            }}
+            onEnterAuth={handleEnterAuth}
           />
         ) : (
           <AuthScreen

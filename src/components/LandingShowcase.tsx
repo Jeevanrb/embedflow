@@ -71,6 +71,10 @@ export function LandingShowcase({
   const finaleRafRef = useRef<number>(0);
   const finaleActiveRef = useRef(false);
   const finaleStartedAtRef = useRef(0);
+  const onProgressChangeRef = useRef(onProgressChange);
+  const onEnterAuthRef = useRef(onEnterAuth);
+  onProgressChangeRef.current = onProgressChange;
+  onEnterAuthRef.current = onEnterAuth;
   const [activeIndex, setActiveIndex] = useState(0);
   const [progress, setProgress] = useState(0);
 
@@ -163,7 +167,7 @@ export function LandingShowcase({
       const total = el.scrollHeight - window.innerHeight;
       const p = total > 0 ? Math.max(0, Math.min(1, window.scrollY / total)) : 0;
       setProgress(p);
-      onProgressChange(p);
+      onProgressChangeRef.current(p);
 
       // Map scroll progress cleanly to stages 0..4; at 5th scroll (p >= 0.77) hide ALL feature info (-1)
       if (p < 0.11) {
@@ -182,7 +186,7 @@ export function LandingShowcase({
 
       if (p >= 0.985 && !triggeredLoginRef.current) {
         triggeredLoginRef.current = true;
-        onEnterAuth('client');
+        onEnterAuthRef.current('client');
       }
     };
 
@@ -210,7 +214,7 @@ export function LandingShowcase({
       window.removeEventListener('wheel', onWheelCancel);
       window.removeEventListener('touchstart', onTouchCancel);
     };
-  }, [onProgressChange, onEnterAuth]);
+  }, []);
 
   const jumpToProgress = (targetP: number) => {
     cancelFinale();
@@ -264,19 +268,19 @@ export function LandingShowcase({
       } else {
         window.scrollTo({ top: endP * total, behavior: 'instant' as ScrollBehavior });
         setProgress(endP);
-        onProgressChange(endP);
+        onProgressChangeRef.current(endP);
         finaleActiveRef.current = false;
         finaleRafRef.current = 0;
         if (!triggeredLoginRef.current) {
           triggeredLoginRef.current = true;
-          onEnterAuth('client');
+          onEnterAuthRef.current('client');
         }
         return;
       }
 
       window.scrollTo({ top: nextP * total, behavior: 'instant' as ScrollBehavior });
       setProgress(nextP);
-      onProgressChange(nextP);
+      onProgressChangeRef.current(nextP);
       finaleRafRef.current = requestAnimationFrame(step);
     };
 
