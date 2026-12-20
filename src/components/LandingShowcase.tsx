@@ -68,8 +68,18 @@ export function LandingShowcase({
   const infoPanelRef = useRef<HTMLDivElement | null>(null);
   const connectorLineRef = useRef<HTMLDivElement | null>(null);
   const triggeredLoginRef = useRef(false);
+  const finaleRafRef = useRef<number>(0);
+  const finaleActiveRef = useRef(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [progress, setProgress] = useState(0);
+
+  const cancelFinale = () => {
+    if (finaleRafRef.current) {
+      cancelAnimationFrame(finaleRafRef.current);
+      finaleRafRef.current = 0;
+    }
+    finaleActiveRef.current = false;
+  };
 
   const activeFeature = FEATURES[activeIndex] ?? FEATURES[0];
 
@@ -175,20 +185,88 @@ export function LandingShowcase({
       }
     };
 
+    const onUserManualScroll = () => {
+      if (finaleActiveRef.current) {
+        cancelFinale();
+      }
+    };
+
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('wheel', onUserManualScroll, { passive: true });
+    window.addEventListener('touchstart', onUserManualScroll, { passive: true });
     return () => {
+      cancelFinale();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
+      window.removeEventListener('wheel', onUserManualScroll);
+      window.removeEventListener('touchstart', onUserManualScroll);
     };
   }, [onProgressChange, onEnterAuth]);
 
   const jumpToProgress = (targetP: number) => {
+    cancelFinale();
     const el = scrollContainerRef.current;
     if (!el) return;
     const total = el.scrollHeight - window.innerHeight;
     window.scrollTo({ top: targetP * total, behavior: 'smooth' });
+  };
+
+  /** 6th dot click: smoothly pull back to far camera overview (0.85), hold briefly, then glide through EVE's eyes with wind & flash into Login */
+  const runFinaleSequence = () => {
+    cancelFinale();
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const total = el.scrollHeight - window.innerHeight;
+    if (total <= 0) {
+      onEnterAuth('client');
+      return;
+    }
+
+    const startP = Math.max(0, Math.min(1, window.scrollY / total));
+    const overviewP = 0.85;
+    const endP = 0.992;
+
+    const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    const easeInOutQuad = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+
+    const pullbackDist = Math.abs(overviewP - startP);
+    const pullbackMs = Math.max(260, Math.min(1250, pullbackDist * 1800));
+    const holdMs = 700;
+    const diveMs = 1950;
+    const startTime = performance.now();
+    finaleActiveRef.current = true;
+
+    const step = (now: number) => {
+      if (!finaleActiveRef.current) return;
+      const elapsed = now - startTime;
+      let nextP = startP;
+
+      if (elapsed < pullbackMs) {
+        const k = easeInOutCubic(elapsed / pullbackMs);
+        nextP = startP + (overviewP - startP) * k;
+      } else if (elapsed < pullbackMs + holdMs) {
+        nextP = overviewP;
+      } else if (elapsed < pullbackMs + holdMs + diveMs) {
+        const k = easeInOutQuad((elapsed - pullbackMs - holdMs) / diveMs);
+        nextP = overviewP + (endP - overviewP) * k;
+      } else {
+        window.scrollTo({ top: endP * total, behavior: 'instant' as ScrollBehavior });
+        finaleActiveRef.current = false;
+        finaleRafRef.current = 0;
+        if (!triggeredLoginRef.current) {
+          triggeredLoginRef.current = true;
+          onEnterAuth('client');
+        }
+        return;
+      }
+
+      window.scrollTo({ top: nextP * total, behavior: 'instant' as ScrollBehavior });
+      finaleRafRef.current = requestAnimationFrame(step);
+    };
+
+    finaleRafRef.current = requestAnimationFrame(step);
   };
 
   return (
@@ -248,7 +326,7 @@ export function LandingShowcase({
             <button
               key={idx}
               type="button"
-              onClick={() => jumpToProgress(targetP)}
+              onClick={() => (idx === 5 ? runFinaleSequence() : jumpToProgress(targetP))}
               aria-label={`Jump to ${label}`}
               title={label}
               className="w-5 h-5 flex items-center justify-center cursor-pointer"
