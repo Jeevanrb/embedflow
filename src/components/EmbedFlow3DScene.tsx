@@ -351,6 +351,46 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     fillLight.position.set(-6, 4, 12);
     scene.add(fillLight);
 
+    // Delicate lightly drawn perspective grid deck (cubes base) aligned cleanly on top of the water plane
+    const gridBaseGeo = new THREE.PlaneGeometry(46, 46, 1, 1);
+    const gridBaseMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color('#7f90c6') },
+        uCellSize: { value: 1.55 },
+        uOpacity: { value: 0.28 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uCellSize;
+        uniform float uOpacity;
+        varying vec3 vWorld;
+        void main() {
+          vec2 coord = vWorld.xz / uCellSize;
+          vec2 grid = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), vec2(0.0001));
+          float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+          float dist = length(vWorld.xz);
+          // Smooth radial fade so the light grid melts cleanly into the water without hard square edges
+          float fade = 1.0 - smoothstep(4.5, 19.5, dist);
+          gl_FragColor = vec4(uColor, line * uOpacity * fade);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const gridBaseMesh = new THREE.Mesh(gridBaseGeo, gridBaseMat);
+    gridBaseMesh.rotation.x = -Math.PI / 2;
+    gridBaseMesh.position.y = 0.0;
+    scene.add(gridBaseMesh);
+
     // CENTRAL BOT: Load EVE 3D GLB (/models/eve.glb) and separate her WHOLE arms via pooled connected-component analysis
     let eveRoot: THREE.Group | null = null;
     let eveLeftArm: THREE.Group | null = null;
@@ -593,7 +633,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       wrapper.add(inner);
 
       const containerGroup = new THREE.Group();
-      containerGroup.position.set(0, 0.36, 0);
+      containerGroup.position.set(0, 0.08, 0);
       containerGroup.add(wrapper);
       scene.add(containerGroup);
 
@@ -724,8 +764,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     let rafId = 0;
     const clock = new THREE.Clock();
-    const curPos = new THREE.Vector3(0.0, 4.4, 17.6);
-    const curLook = new THREE.Vector3(0.0, 1.55, 0.0);
+    const curPos = new THREE.Vector3(0.0, 2.75, 14.8);
+    const curLook = new THREE.Vector3(0.0, 1.48, 0.0);
     let curFov = 42;
     let curRoll = 0;
     const targetPos = new THREE.Vector3();
@@ -733,13 +773,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     const camCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(0.0, 4.4, 17.6),   // 0: Hero FAR wide shot
+        new THREE.Vector3(0.0, 2.75, 14.8),  // 0: Hero FAR wide shot — grid aligned right along water plane
         new THREE.Vector3(-5.2, 2.25, 6.2),  // 1: Feature 1 — dolly-in left
         new THREE.Vector3(-4.5, 3.6, 3.1),   // 2: Feature 2 — elevated dolly
         new THREE.Vector3(0.0, 4.4, 5.2),    // mid-arc bridge
         new THREE.Vector3(4.9, 3.45, 3.5),   // 3: Feature 3 — right orbit
         new THREE.Vector3(5.4, 2.1, 6.4),    // 4: Feature 4 — low right angle
-        new THREE.Vector3(0.0, 5.2, 18.8),   // 5: Grand FAR pullback (all 4 features + both hands neutral)
+        new THREE.Vector3(0.0, 4.6, 17.8),   // 5: Grand FAR pullback (all 4 features + both hands neutral)
       ],
       false,
       'centripetal',
@@ -839,7 +879,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       if (eveRoot) {
         eveRoot.rotation.y += (targetYaw - eveRoot.rotation.y) * 0.07;
         eveRoot.rotation.z += (targetTiltZ - eveRoot.rotation.z) * 0.07;
-        eveRoot.position.y = prefersReduced ? 0.36 : 0.36 + Math.sin(t * 1.8) * 0.085;
+        eveRoot.position.y = prefersReduced ? 0.08 : 0.08 + Math.sin(t * 1.8) * 0.05;
       }
       if (eveLeftArm) {
         eveLeftArm.rotation.z = -smoothArmL * 0.88;
@@ -865,8 +905,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.01;
       } else if (p > 0.86) {
         const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10);
-        targetPos.set(0, lerp(5.2, 2.25, accel), lerp(18.8, 1.35, accel));
-        targetLook.set(0, lerp(1.7, 2.25, accel), 0.15);
+        targetPos.set(0, lerp(4.6, 2.05, accel), lerp(17.8, 1.35, accel));
+        targetLook.set(0, lerp(1.75, 2.05, accel), 0.15);
         targetFov = 42 + windIntensity * 16;
         targetRoll = prefersReduced ? 0 : windIntensity * 0.02;
       } else {
@@ -927,6 +967,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
+      gridBaseGeo.dispose();
+      gridBaseMat.dispose();
       renderer.dispose();
       streakGeo.dispose();
       streakMat.dispose();
@@ -941,11 +983,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     <>
       <InteractiveWaterRipple
         imageUrl="/hero-bg.jpg"
-        horizonY={0}
-        damping={0.976}
-        refraction={0.018}
+        horizonY={0.63}
+        damping={0.982}
+        refraction={0.032}
         autoRippleIntervalMs={6000}
-        autoRippleOrigin={[0.5, 0.35]}
+        autoRippleOrigin={[0.5, 0.22]}
       />
       <div
         ref={containerRef}

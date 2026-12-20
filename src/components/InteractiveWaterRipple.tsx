@@ -85,9 +85,9 @@ void main() {
   vec4 info = texture(uWater, vUv);
   float dhx = texture(uWater, vec2(vUv.x + uDelta.x, vUv.y)).r - info.r;
   float dhy = texture(uWater, vec2(vUv.x, vUv.y + uDelta.y)).r - info.r;
-  // Proper horizontal spacing factor so subtle ripples produce smooth, realistic normals (never saturated white walls)
-  vec3 dx = vec3(uDelta.x * 18.0, dhx, 0.0);
-  vec3 dy = vec3(0.0, dhy, uDelta.y * 18.0);
+  // Proper horizontal spacing factor so ripples are clearly readable, glassy, and smooth without blowing out
+  vec3 dx = vec3(uDelta.x * 12.0, dhx, 0.0);
+  vec3 dy = vec3(0.0, dhy, uDelta.y * 12.0);
   vec3 n = normalize(cross(dy, dx));
   info.ba = n.xz;
   fragColor = info;
@@ -119,38 +119,44 @@ vec2 getCoverUv(vec2 uv, vec2 res, vec2 imgRes) {
 
 void main() {
   vec4 info = texture(uWater, vUv);
-  // Flip Y for HTML image texture orientation
+  // Flip Y for HTML image texture orientation (0 = top of image, 1 = bottom of image)
   vec2 baseUv = getCoverUv(vec2(vUv.x, 1.0 - vUv.y), uResolution, uImageResolution);
 
-  // When horizonY == 0, ripple the entire viewport; otherwise ripple only the lower water region
+  // Restrict ripple & refraction strictly to the WATER region below the horizon line in image UV space
   float mask = 1.0;
   if (uHorizonY > 0.001) {
-    float cutY = 1.0 - uHorizonY;
-    mask = smoothstep(cutY + 0.06, cutY - 0.06, vUv.y);
+    mask = smoothstep(uHorizonY - 0.008, uHorizonY + 0.018, baseUv.y);
   }
 
   vec2 slope = info.ba * mask;
   vec2 offset = slope * uRefraction;
-  vec2 refractUv = clamp(baseUv + offset, 0.002, 0.998);
+  // Never sample above the horizon line when refracting water pixels near the edge
+  float minY = uHorizonY > 0.001 ? max(0.002, uHorizonY + 0.002) : 0.002;
+  vec2 refractUv = vec2(
+    clamp(baseUv.x + offset.x, 0.002, 0.998),
+    clamp(baseUv.y + offset.y, minY, 0.998)
+  );
+  // Blend cleanly back to unrefracted baseUv right at the horizon
+  vec2 finalUv = mix(baseUv, refractUv, mask);
 
-  // Subtle chromatic shimmer across wave crests
-  float r = texture(uImage, clamp(refractUv + offset * 0.02, 0.002, 0.998)).r;
-  float g = texture(uImage, refractUv).g;
-  float b = texture(uImage, clamp(refractUv - offset * 0.02, 0.002, 0.998)).b;
+  // Delicate chromatic shimmer across wave crests
+  float r = texture(uImage, clamp(finalUv + offset * 0.04, 0.002, 0.998)).r;
+  float g = texture(uImage, finalUv).g;
+  float b = texture(uImage, clamp(finalUv - offset * 0.04, 0.002, 0.998)).b;
   vec3 color = vec3(r, g, b);
 
-  // Delicate glassy highlight & soft trough shading (kept subtle so the sky stays clean & serene)
-  vec3 normal = normalize(vec3(slope.x * 1.4, 1.0, slope.y * 1.4));
+  // Clear glassy specular highlight & gentle water trough shading strictly in water region
+  vec3 normal = normalize(vec3(slope.x * 1.9, 1.0, slope.y * 1.9));
   vec3 viewDir = vec3(0.0, 1.0, 0.0);
   vec3 lightDir = normalize(vec3(0.55, 0.72, -0.42));
   vec3 halfDir = normalize(lightDir + viewDir);
-  float spec = pow(max(dot(normal, halfDir), 0.0), 64.0);
-  float sheen = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0);
-  float crestShade = clamp(dot(slope, lightDir.xz) * 1.2, -0.10, 0.14);
+  float spec = pow(max(dot(normal, halfDir), 0.0), 52.0);
+  float sheen = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.6);
+  float crestShade = clamp(dot(slope, lightDir.xz) * 1.5, -0.14, 0.18);
 
-  color += vec3(1.0, 0.99, 0.96) * spec * 0.14 * mask;
-  color += vec3(0.86, 0.97, 1.0) * sheen * 0.05 * mask;
-  color *= (1.0 + crestShade * 0.08 * mask);
+  color += vec3(1.0, 0.99, 0.96) * spec * 0.28 * mask;
+  color += vec3(0.84, 0.97, 1.0) * sheen * 0.09 * mask;
+  color *= (1.0 + crestShade * 0.14 * mask);
 
   fragColor = vec4(color, 1.0);
 }
@@ -221,11 +227,11 @@ function createFallbackSkyCanvas(): HTMLCanvasElement {
 
 export const InteractiveWaterRipple: React.FC<InteractiveWaterRippleProps> = ({
   imageUrl,
-  horizonY = 0,
-  damping = 0.976,
-  refraction = 0.018,
+  horizonY = 0.63,
+  damping = 0.982,
+  refraction = 0.032,
   autoRippleIntervalMs = 6000,
-  autoRippleOrigin = [0.5, 0.35],
+  autoRippleOrigin = [0.5, 0.22],
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -388,32 +394,46 @@ export const InteractiveWaterRipple: React.FC<InteractiveWaterRippleProps> = ({
     resize();
     window.addEventListener('resize', resize, { passive: true });
 
+    const isOverWater = (clientX: number, clientY: number) => {
+      if (horizonY <= 0.001) return true;
+      const nx = clientX / Math.max(window.innerWidth, 1);
+      const nyTop = clientY / Math.max(window.innerHeight, 1);
+      const screenRatio = canvas.width / Math.max(canvas.height, 1);
+      const imgRatio = imgWidth / Math.max(imgHeight, 1);
+      const scaleY = screenRatio > imgRatio ? imgRatio / screenRatio : 1;
+      const imgUvY = (nyTop - 0.5) * scaleY + 0.5;
+      void nx;
+      return imgUvY >= horizonY - 0.008;
+    };
+
     let lastDropTime = 0;
     let lastPx = -999;
     let lastPy = -999;
     const onPointerMove = (e: PointerEvent) => {
+      if (!isOverWater(e.clientX, e.clientY)) return;
       const now = performance.now();
-      if (now - lastDropTime < 45) return;
+      if (now - lastDropTime < 28) return;
       const dx = e.clientX - lastPx;
       const dy = e.clientY - lastPy;
-      if (dx * dx + dy * dy < 144) return; // Require >= 12px movement for calm, low sensitivity
+      if (dx * dx + dy * dy < 64) return; // Require >= 8px movement for lively yet calm trail
       lastDropTime = now;
       lastPx = e.clientX;
       lastPy = e.clientY;
       const nx = e.clientX / Math.max(window.innerWidth, 1);
       const ny = 1 - e.clientY / Math.max(window.innerHeight, 1);
-      addDrop(nx, ny, 0.024, 0.008);
+      addDrop(nx, ny, 0.028, 0.018);
     };
     const onPointerDown = (e: PointerEvent) => {
+      if (!isOverWater(e.clientX, e.clientY)) return;
       const nx = e.clientX / Math.max(window.innerWidth, 1);
       const ny = 1 - e.clientY / Math.max(window.innerHeight, 1);
-      addDrop(nx, ny, 0.038, 0.032);
+      addDrop(nx, ny, 0.046, 0.072);
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
 
-    // Trigger a very gentle initial ripple on load
-    addDrop(autoRippleOrigin[0], autoRippleOrigin[1], 0.038, 0.020);
+    // Trigger a smooth initial ripple in the water on load
+    addDrop(autoRippleOrigin[0], autoRippleOrigin[1], 0.044, 0.046);
 
     let lastAutoRipple = performance.now();
     let rafId = 0;
@@ -425,7 +445,7 @@ export const InteractiveWaterRipple: React.FC<InteractiveWaterRippleProps> = ({
 
       if (autoRippleIntervalMs > 0 && now - lastAutoRipple >= autoRippleIntervalMs) {
         lastAutoRipple = now;
-        addDrop(autoRippleOrigin[0], autoRippleOrigin[1], 0.036, 0.024);
+        addDrop(autoRippleOrigin[0], autoRippleOrigin[1], 0.042, 0.042);
       }
 
       stepSimulation();

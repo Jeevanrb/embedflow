@@ -169,21 +169,22 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
         })}
       </aside>
 
-      {/* FROSTED GLASS BOTTOM-LEFT EDITORIAL CARD */}
+      {/* BOX-LESS STAGGERED EDITORIAL FEATURE COPY (ANIMATES FRESH ON EVERY REVEAL) */}
       <div
         key={activeFeature.id}
-        className="fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 max-w-md pointer-events-none tab-panel-enter glass-card rounded-3xl p-6 sm:p-7"
+        className="fixed bottom-16 left-6 sm:left-10 lg:left-14 z-20 max-w-lg pointer-events-none ef-open-text-shadow"
       >
         <div
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[10px] font-semibold tracking-[0.14em] uppercase text-[#161925] mb-3"
+          className="ef-eyebrow-in inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[10px] font-semibold tracking-[0.16em] uppercase text-[#161925] mb-3.5 backdrop-blur-md"
           style={{
             background:
               activeIndex % 3 === 0
-                ? 'rgba(157, 249, 239, 0.65)'
+                ? 'rgba(157, 249, 239, 0.72)'
                 : activeIndex % 3 === 1
-                  ? 'rgba(255, 168, 182, 0.55)'
-                  : 'rgba(237, 247, 86, 0.55)',
-            border: '1px solid rgba(255, 255, 255, 0.85)',
+                  ? 'rgba(255, 168, 182, 0.66)'
+                  : 'rgba(237, 247, 86, 0.66)',
+            border: '1px solid rgba(255, 255, 255, 0.9)',
+            boxShadow: '0 6px 20px rgba(22, 25, 37, 0.08)',
           }}
         >
           <Sparkles className="w-3 h-3 text-[#161925]" aria-hidden="true" />
@@ -191,23 +192,42 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
         </div>
         {activeIndex === 0 ? (
           <>
-            <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06] text-[#161925]">
-              Meet Your AI{' '}
-              <span className="text-[#161925] underline decoration-[#51e2f5] decoration-4 underline-offset-4">
-                Assistant
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.035em] leading-[1.04] text-[#161925]">
+              {['Meet', 'Your', 'AI'].map((word, idx) => (
+                <span key={word} className="inline-block overflow-hidden align-bottom mr-[0.22em] pb-1">
+                  <span
+                    className="ef-word-in"
+                    style={{ animationDelay: `${0.06 + idx * 0.065}s` }}
+                  >
+                    {word}
+                  </span>
+                </span>
+              ))}
+              <span className="relative inline-block overflow-hidden align-bottom pb-2">
+                <span
+                  className="ef-word-in"
+                  style={{ animationDelay: '0.26s' }}
+                >
+                  Assistant
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="ef-rule-sweep block absolute left-0 right-0 bottom-0.5 h-[4px] rounded-full"
+                  style={{ background: 'linear-gradient(90deg, #51e2f5 0%, #9df9ef 70%, #ffa8b6 100%)' }}
+                />
               </span>
             </h1>
-            <p className="mt-3 text-sm sm:text-[15px] text-[#525866] font-medium leading-relaxed">
+            <p className="ef-copy-in mt-3.5 text-sm sm:text-[15.5px] text-[#283044] font-medium leading-relaxed max-w-md">
               {activeFeature.description}
             </p>
-            <div className="mt-5 pointer-events-auto">
+            <div className="ef-cta-in mt-5 pointer-events-auto">
               <button
                 type="button"
                 onClick={() => jumpToProgress(0.19)}
                 className="inline-flex items-center gap-2 h-10 px-6 rounded-full text-[#161925] text-sm font-semibold transition-all hover:-translate-y-0.5 cursor-pointer"
                 style={{
                   background: 'linear-gradient(90deg, #51e2f5 0%, #9df9ef 100%)',
-                  boxShadow: '0 8px 22px rgba(81, 226, 245, 0.30)',
+                  boxShadow: '0 10px 26px rgba(81, 226, 245, 0.36)',
                 }}
               >
                 Scroll to explore
@@ -217,10 +237,29 @@ export function LandingShowcase({ onProgressChange, onEnterAuth }: LandingShowca
           </>
         ) : (
           <>
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.08] text-[#161925]">
-              {activeFeature.title}
+            <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06] text-[#161925]">
+              {activeFeature.title.split(' ').map((word, idx) => (
+                <span key={`${word}-${idx}`} className="inline-block overflow-hidden align-bottom mr-[0.22em] pb-1">
+                  <span
+                    className="ef-word-in"
+                    style={{ animationDelay: `${0.05 + idx * 0.07}s` }}
+                  >
+                    {word}
+                  </span>
+                </span>
+              ))}
             </h1>
-            <p className="mt-2.5 text-sm sm:text-[15px] text-[#525866] font-medium leading-relaxed">
+            <span
+              aria-hidden="true"
+              className="ef-rule-sweep block w-20 h-[3px] rounded-full mt-1.5"
+              style={{
+                background:
+                  activeIndex % 2 === 1
+                    ? 'linear-gradient(90deg, #ffa8b6 0%, #51e2f5 100%)'
+                    : 'linear-gradient(90deg, #51e2f5 0%, #edf756 100%)',
+              }}
+            />
+            <p className="ef-copy-in mt-3 text-sm sm:text-[15.5px] text-[#283044] font-medium leading-relaxed max-w-md">
               {activeFeature.description}
             </p>
           </>
