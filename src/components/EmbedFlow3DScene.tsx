@@ -351,44 +351,74 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     fillLight.position.set(-6, 4, 12);
     scene.add(fillLight);
 
-    // Delicate lightly drawn perspective grid deck (cubes base) aligned cleanly on top of the water plane
-    const gridBaseGeo = new THREE.PlaneGeometry(46, 46, 1, 1);
+    // Delicate horizon-locked perspective water tiles — mathematically clamped to the ocean surface below horizonY
+    // so tiles lie in the exact same perspective angle as the water and NEVER cross up into the sky or clouds.
+    const drawingSize = new THREE.Vector2();
+    renderer.getDrawingBufferSize(drawingSize);
+    const gridBaseGeo = new THREE.PlaneGeometry(2, 2);
     const gridBaseMat = new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: new THREE.Color('#7f90c6') },
-        uCellSize: { value: 1.55 },
+        uResolution: { value: drawingSize.clone() },
+        uImageAspect: { value: 1344 / 756 },
+        uHorizonY: { value: 0.63 },
+        uTileSize: { value: 0.62 },
+        uCameraHeight: { value: 0.24 },
+        uPanX: { value: 0.0 },
+        uPanZ: { value: 0.0 },
         uOpacity: { value: 0.28 },
       },
       vertexShader: /* glsl */ `
-        varying vec3 vWorld;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorld = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          // Fullscreen clip-space quad (bypasses camera pitch so vanishing line locks 100% flush to ocean horizon)
+          gl_Position = vec4(position.xy, 0.0, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor;
-        uniform float uCellSize;
+        uniform vec2 uResolution;
+        uniform float uImageAspect;
+        uniform float uHorizonY;
+        uniform float uTileSize;
+        uniform float uCameraHeight;
+        uniform float uPanX;
+        uniform float uPanZ;
         uniform float uOpacity;
-        varying vec3 vWorld;
         void main() {
-          vec2 coord = vWorld.xz / uCellSize;
-          vec2 grid = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), vec2(0.0001));
+          vec2 screenTopUv = vec2(gl_FragCoord.x / max(uResolution.x, 1.0), 1.0 - gl_FragCoord.y / max(uResolution.y, 1.0));
+          float screenRatio = uResolution.x / max(uResolution.y, 1.0);
+          float scaleY = screenRatio > uImageAspect ? uImageAspect / screenRatio : 1.0;
+          float imgUvY = (screenTopUv.y - 0.5) * scaleY + 0.5;
+
+          // Strictly discard everything at or above the water horizon line — zero lines in the sky/clouds
+          float dy = imgUvY - uHorizonY;
+          if (dy <= 0.001) discard;
+
+          // Exact 1/dy perspective projection onto a flat horizontal ocean plane matching the horizon vanishing line
+          float zPlane = uCameraHeight / dy;
+          float xPlane = (screenTopUv.x - 0.5) * screenRatio * zPlane;
+          vec2 tileCoord = vec2(xPlane + uPanX, zPlane + uPanZ) / uTileSize;
+
+          vec2 fw = max(fwidth(tileCoord), vec2(0.0001));
+          vec2 grid = abs(fract(tileCoord - 0.5) - 0.5) / fw;
           float line = 1.0 - min(min(grid.x, grid.y), 1.0);
-          float dist = length(vWorld.xz);
-          // Smooth radial fade so the light grid melts cleanly into the water without hard square edges
-          float fade = 1.0 - smoothstep(4.5, 19.5, dist);
-          gl_FragColor = vec4(uColor, line * uOpacity * fade);
+
+          // Softly fade out dense lines right at the vanishing horizon & very subtle radial vignette on sides
+          float horizonFade = smoothstep(0.0, 0.055, dy);
+          float sideFade = 1.0 - smoothstep(0.32, 0.65, abs(screenTopUv.x - 0.5));
+          // Prevent moiré when tiles flatten near the horizon
+          float antiMoire = 1.0 - smoothstep(0.35, 1.15, max(fw.x, fw.y));
+
+          gl_FragColor = vec4(uColor, line * uOpacity * horizonFade * sideFade * antiMoire);
         }
       `,
       transparent: true,
+      depthTest: false,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
     const gridBaseMesh = new THREE.Mesh(gridBaseGeo, gridBaseMat);
-    gridBaseMesh.rotation.x = -Math.PI / 2;
-    gridBaseMesh.position.y = 0.0;
+    gridBaseMesh.frustumCulled = false;
+    gridBaseMesh.renderOrder = -10;
     scene.add(gridBaseMesh);
 
     // CENTRAL BOT: Load EVE 3D GLB (/models/eve.glb) and separate her WHOLE arms via pooled connected-component analysis
@@ -633,7 +663,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       wrapper.add(inner);
 
       const containerGroup = new THREE.Group();
-      containerGroup.position.set(0, 0.08, 0);
+      containerGroup.position.set(0, -0.35, 0);
       containerGroup.add(wrapper);
       scene.add(containerGroup);
 
@@ -744,7 +774,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         depthTest: false,
       }),
     );
-    eyeFlare.position.set(0, 2.25, 0.55);
+    eyeFlare.position.set(0, 1.82, 0.55);
     scene.add(eyeFlare);
 
     let pointerX = 0;
@@ -759,6 +789,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.getDrawingBufferSize(gridBaseMat.uniforms.uResolution.value);
     };
     window.addEventListener('resize', onResize, { passive: true });
 
@@ -879,7 +910,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       if (eveRoot) {
         eveRoot.rotation.y += (targetYaw - eveRoot.rotation.y) * 0.07;
         eveRoot.rotation.z += (targetTiltZ - eveRoot.rotation.z) * 0.07;
-        eveRoot.position.y = prefersReduced ? 0.08 : 0.08 + Math.sin(t * 1.8) * 0.05;
+        eveRoot.position.y = prefersReduced ? -0.35 : -0.35 + Math.sin(t * 1.8) * 0.045;
       }
       if (eveLeftArm) {
         eveLeftArm.rotation.z = -smoothArmL * 0.88;
@@ -905,8 +936,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         targetRoll = prefersReduced ? 0 : Math.sin(t * 0.2) * 0.01;
       } else if (p > 0.86) {
         const accel = diveT * diveT * diveT * (diveT * (diveT * 6 - 15) + 10);
-        targetPos.set(0, lerp(4.6, 2.05, accel), lerp(17.8, 1.35, accel));
-        targetLook.set(0, lerp(1.75, 2.05, accel), 0.15);
+        targetPos.set(0, lerp(4.6, 1.72, accel), lerp(17.8, 1.35, accel));
+        targetLook.set(0, lerp(1.55, 1.72, accel), 0.15);
         targetFov = 42 + windIntensity * 16;
         targetRoll = prefersReduced ? 0 : windIntensity * 0.02;
       } else {
@@ -957,6 +988,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         camera.fov = curFov;
         camera.updateProjectionMatrix();
       }
+
+      // Gently glide water tiles with camera X/Z so tiles stay anchored to the water below EVE
+      gridBaseMat.uniforms.uPanX.value = curPos.x * 0.08;
+      gridBaseMat.uniforms.uPanZ.value = curPos.z * 0.05;
+      gridBaseMat.uniforms.uOpacity.value = authModeRef.current ? 0.0 : 0.28 * (1.0 - diveT);
 
       renderer.render(scene, camera);
     };
