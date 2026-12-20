@@ -46,45 +46,50 @@ export function createConfigRouter(db: DatabaseClient): Router {
   const requireOwned = createWebsiteOwnershipMiddleware(db);
 
   router.get('/', requireAuth, requireOwned, async (req, res) => {
-    const config = await db.get<ChatbotConfigRecord>(
-      'SELECT * FROM chatbot_configs WHERE website_id = ?',
-      [req.website!.id],
-    );
-    if (!config) {
-      res.status(404).json({ error: 'Chatbot configuration not found.' });
-      return;
-    }
-
-    let allowedOrigins: string[] = ['*'];
     try {
-      allowedOrigins = JSON.parse(req.website!.allowed_origins) as string[];
-    } catch {
-      allowedOrigins = ['*'];
-    }
+      const config = await db.get<ChatbotConfigRecord>(
+        'SELECT * FROM chatbot_configs WHERE website_id = ?',
+        [req.website!.id],
+      );
+      if (!config) {
+        res.status(404).json({ error: 'Chatbot configuration not found.' });
+        return;
+      }
 
-    res.json({
-      config: {
-        websiteId: config.website_id,
-        botName: config.bot_name,
-        welcomeMessage: config.welcome_message,
-        brandColor: config.brand_color,
-        avatarId: normalizeAvatarId(config.avatar_id),
-        customAvatarUrl: config.custom_avatar_url ?? null,
-        fallbackReply: config.fallback_reply ?? null,
-        aiProvider: 'knowledge_only' as AIProvider,
-        model: 'local-extractive-rag',
-        hasApiKey: false,
-        apiKeyHint: null,
-        temperature: config.temperature,
-        securityStrictness: config.security_strictness,
-        flagThreshold: config.flag_threshold,
-        blockThreshold: config.block_threshold,
-        systemInstructions: config.system_instructions,
-        allowedOrigins,
-        updatedAt: config.updated_at,
-      },
-      managedGeminiAvailable: false,
-    });
+      let allowedOrigins: string[] = ['*'];
+      try {
+        allowedOrigins = JSON.parse(req.website!.allowed_origins) as string[];
+      } catch {
+        allowedOrigins = ['*'];
+      }
+
+      res.json({
+        config: {
+          websiteId: config.website_id,
+          botName: config.bot_name,
+          welcomeMessage: config.welcome_message,
+          brandColor: config.brand_color,
+          avatarId: normalizeAvatarId(config.avatar_id),
+          customAvatarUrl: config.custom_avatar_url ?? null,
+          fallbackReply: config.fallback_reply ?? null,
+          aiProvider: 'knowledge_only' as AIProvider,
+          model: 'local-extractive-rag',
+          hasApiKey: false,
+          apiKeyHint: null,
+          temperature: config.temperature,
+          securityStrictness: config.security_strictness,
+          flagThreshold: config.flag_threshold,
+          blockThreshold: config.block_threshold,
+          systemInstructions: config.system_instructions,
+          allowedOrigins,
+          updatedAt: config.updated_at,
+        },
+        managedGeminiAvailable: false,
+      });
+    } catch (err) {
+      console.error('[Config GET Error]', err);
+      res.status(500).json({ error: 'Failed to load chatbot configuration.' });
+    }
   });
 
   router.put('/', requireAuth, requireOwned, async (req, res) => {

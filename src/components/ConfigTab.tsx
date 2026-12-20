@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, CheckCircle2, ImagePlus, Save, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, Check, CheckCircle2, ImagePlus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { BOT_AVATARS, DEFAULT_BOT_AVATAR, getBotAvatar, type BotAvatarId } from '../lib/botAvatars';
 import { getCachedConfig, setCachedConfig } from '../lib/tabCache';
@@ -45,8 +45,7 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
     setSystemInstructions(cfg.systemInstructions);
   };
 
-  useEffect(() => {
-    let active = true;
+  const loadConfig = useCallback(async (isActiveRef?: { current: boolean }) => {
     const cached = getCachedConfig(website.id);
     if (cached) {
       hydrate(cached);
@@ -55,26 +54,28 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
       setLoading(true);
     }
     setError(null);
+    try {
+      const res = await api.getConfig(website.id);
+      if (!isActiveRef || isActiveRef.current) hydrate(res.config);
+    } catch (err) {
+      if ((!isActiveRef || isActiveRef.current) && !cached) {
+        setError(err instanceof Error ? err.message : 'Failed to load configuration.');
+      }
+    } finally {
+      if (!isActiveRef || isActiveRef.current) setLoading(false);
+    }
+  }, [website.id]);
+
+  useEffect(() => {
+    const isActiveRef = { current: true };
     setSuccess(null);
     setSubmitted(false);
     setDirty(false);
-    api
-      .getConfig(website.id)
-      .then((res) => {
-        if (active) hydrate(res.config);
-      })
-      .catch((err) => {
-        if (active && !cached) {
-          setError(err instanceof Error ? err.message : 'Failed to load configuration.');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    void loadConfig(isActiveRef);
     return () => {
-      active = false;
+      isActiveRef.current = false;
     };
-  }, [website.id]);
+  }, [loadConfig]);
 
   const markDirty = () => {
     setDirty(true);
@@ -133,8 +134,50 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
     }
   };
 
-  if (loading || !config) {
-    return <div className="max-w-2xl mx-auto h-80 bg-white border border-slate-200 rounded-2xl animate-pulse" />;
+  if (loading && !config) {
+    return (
+      <div>
+        <TabStageHeader
+          eyebrow={`Chatbot Config · ${website.name}`}
+          title="Customize identity and"
+          highlight="brand voice."
+        />
+        <div className="max-w-2xl mx-auto -mt-44 relative z-30 pb-12">
+          <div className="rounded-2xl bg-white border border-slate-200 p-10 shadow-sm flex flex-col items-center justify-center gap-3 text-center">
+            <RefreshCw className="w-6 h-6 text-indigo-500 animate-spin" aria-hidden="true" />
+            <p className="text-sm font-medium text-slate-700">Loading chatbot configuration...</p>
+            <p className="text-xs text-slate-500">Fetching your bot identity, colors, and avatar settings.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!config) {
+    return (
+      <div>
+        <TabStageHeader
+          eyebrow={`Chatbot Config · ${website.name}`}
+          title="Customize identity and"
+          highlight="brand voice."
+        />
+        <div className="max-w-2xl mx-auto -mt-44 relative z-30 pb-12">
+          <div role="alert" className="rounded-2xl bg-white border border-rose-200 p-8 shadow-sm text-center space-y-4">
+            <p className="text-sm font-semibold text-rose-700">
+              {error || 'Unable to load chatbot configuration right now.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadConfig()}
+              className="prism-btn h-10 px-5 rounded-xl text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              Retry Loading
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const isSubmitDisabled = saving || (submitted && !dirty);

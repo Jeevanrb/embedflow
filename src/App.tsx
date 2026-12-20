@@ -92,6 +92,13 @@ export default function App() {
       if (prev && res.websites.some((w) => w.id === prev)) return prev;
       return res.websites[0]?.id ?? null;
     });
+    const prefetchId = (selectId && res.websites.some((w) => w.id === selectId) ? selectId : res.websites[0]?.id) ?? null;
+    if (prefetchId) {
+      // Immediately warm Config, Knowledge & Conversations in parallel (saves an extra render round-trip)
+      void api.getConfig(prefetchId).then((r) => setCachedConfig(prefetchId, r.config)).catch(() => {});
+      void api.listKnowledge(prefetchId).then((r) => setCachedKnowledge(prefetchId, r.documents)).catch(() => {});
+      void api.listConversations(prefetchId).then((r) => setCachedConversations(prefetchId, r.conversations)).catch(() => {});
+    }
     if (res.websites.length === 0) {
       setActiveTab('websites');
     }
