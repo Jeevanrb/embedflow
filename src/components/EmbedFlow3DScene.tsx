@@ -942,8 +942,8 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       <InteractiveWaterRipple
         imageUrl="/hero-bg.jpg"
         horizonY={0}
-        damping={0.988}
-        refraction={0.06}
+        damping={0.976}
+        refraction={0.018}
         autoRippleIntervalMs={6000}
         autoRippleOrigin={[0.5, 0.35]}
       />
