@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 interface EmbedFlow3DSceneProps {
   /** 0..1 continuous scroll progress through the showcase (0=hero, 0.2=f1, 0.4=f2, 0.6=f3, 0.8=f4, 1.0=login popup) */
@@ -899,10 +900,257 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     const floatingParticles = new THREE.Points(particleGeo, particleMat);
     scene.add(floatingParticles);
 
-    // CENTRAL BRAND-NEW EMBEDFLOW AI MASCOT standing directly on the glowing platform
+    // CENTRAL BOT: Load /models/wall-e.glb and pixel-clean all rust, dust & dullness
     const bot = createCentralBot();
     bot.root.position.set(0, 0.02, 0);
     scene.add(bot.root);
+
+    let customBotRoot: THREE.Object3D | null = null;
+    let botMixer: THREE.AnimationMixer | null = null;
+    let walleLeftArmBone: THREE.Object3D | null = null;
+    let walleLeftHandBone: THREE.Object3D | null = null;
+    let walleRightArmBone: THREE.Object3D | null = null;
+    let walleRightHandBone: THREE.Object3D | null = null;
+    const walleIdleTracked = new Set<string>();
+    const walleRestQuat = new Map<string, THREE.Quaternion>();
+    let smoothAim = 0;
+    let smoothPointL = 0;
+    let smoothPointR = 0;
+    const smoothTargetL = new THREE.Vector3(-4.1, 2.05, -0.7);
+    const smoothTargetR = new THREE.Vector3(4.1, 2.05, -0.7);
+    const _shoulderPos = new THREE.Vector3();
+    const _handPos = new THREE.Vector3();
+    const _curDir = new THREE.Vector3();
+    const _targetDir = new THREE.Vector3();
+    const _qFull = new THREE.Quaternion();
+    const _qIdent = new THREE.Quaternion();
+    const _parentQ = new THREE.Quaternion();
+    const _boneWorldQ = new THREE.Quaternion();
+
+    const aimArmAtWorldTarget = (
+      shoulder: THREE.Object3D | null,
+      handTip: THREE.Object3D | null,
+      targetWorld: THREE.Vector3,
+      blend: number,
+    ) => {
+      if (!shoulder || !handTip || !shoulder.parent || blend <= 0.005) return;
+      shoulder.parent.updateWorldMatrix(true, true);
+      shoulder.getWorldPosition(_shoulderPos);
+      handTip.getWorldPosition(_handPos);
+      _curDir.subVectors(_handPos, _shoulderPos);
+      if (_curDir.lengthSq() < 1e-6) return;
+      _curDir.normalize();
+      _targetDir.subVectors(targetWorld, _shoulderPos);
+      if (_targetDir.lengthSq() < 1e-6) return;
+      _targetDir.normalize();
+      _qFull.setFromUnitVectors(_curDir, _targetDir);
+      _qIdent.identity().slerp(_qFull, clamp(blend, 0, 1));
+      shoulder.parent.getWorldQuaternion(_parentQ);
+      shoulder.getWorldQuaternion(_boneWorldQ);
+      _boneWorldQ.premultiply(_qIdent);
+      shoulder.quaternion.copy(_parentQ.invert().multiply(_boneWorldQ));
+    };
+
+    // Pixel-level de-rusting & brightening: strips brown rust, dirt, dust & dullness cleanly
+    const deRustAndBrightenTexture = (tex: THREE.Texture | null, mode: 'body' | 'extrem') => {
+      if (!tex || !tex.image) return;
+      const img = tex.image as HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+      const w = (img as HTMLImageElement).naturalWidth || (img as HTMLCanvasElement).width || 0;
+      const h = (img as HTMLImageElement).naturalHeight || (img as HTMLCanvasElement).height || 0;
+      if (w < 4 || h < 4) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        const hslToRgb = (hh: number, ss: number, ll: number): [number, number, number] => {
+          const q = ll < 0.5 ? ll * (1 + ss) : ll + ss - ll * ss;
+          const p = 2 * ll - q;
+          const hue2rgb = (t: number) => {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1 / 6) return p + (q - p) * 6 * t;
+            if (t < 1 / 2) return q;
+            if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+          };
+          return [
+            Math.round(hue2rgb(hh + 1 / 3) * 255),
+            Math.round(hue2rgb(hh) * 255),
+            Math.round(hue2rgb(hh - 1 / 3) * 255),
+          ];
+        };
+
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i] / 255;
+          const g = d[i + 1] / 255;
+          const b = d[i + 2] / 255;
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const l = (max + min) / 2;
+          let hHue = 0;
+          let s = 0;
+          if (max !== min) {
+            const diff = max - min;
+            s = l > 0.5 ? diff / (2 - max - min) : diff / (max + min);
+            if (max === r) hHue = (g - b) / diff + (g < b ? 6 : 0);
+            else if (max === g) hHue = (b - r) / diff + 2;
+            else hHue = (r - g) / diff + 4;
+            hHue /= 6;
+          }
+
+          if (mode === 'body') {
+            if (l < 0.16) {
+              // Crisp dark navy-slate panel seams/buttons
+              const [nr, ng, nb] = hslToRgb(0.68, 0.25, Math.max(0.08, l));
+              d[i] = nr;
+              d[i + 1] = ng;
+              d[i + 2] = nb;
+            } else if (s < 0.14 && l > 0.62) {
+              // Clean bright ivory-white accents
+              const [nr, ng, nb] = hslToRgb(0.72, 0.05, Math.min(0.97, l + 0.14));
+              d[i] = nr;
+              d[i + 1] = ng;
+              d[i + 2] = nb;
+            } else {
+              // Replace all rusty/brown/dull yellow with clean, bright golden-amber yellow
+              const cleanL = Math.min(0.78, Math.max(0.58, l * 1.18 + 0.14));
+              const [nr, ng, nb] = hslToRgb(0.122, 0.94, cleanL);
+              d[i] = nr;
+              d[i + 1] = ng;
+              d[i + 2] = nb;
+            }
+          } else {
+            if (l > 0.34) {
+              // Clean dusty tan/grime off eye pods & arms -> crisp bright ivory-white / silver
+              const cleanL = Math.min(0.96, Math.max(0.76, l * 1.16 + 0.18));
+              const [nr, ng, nb] = hslToRgb(0.72, 0.06, cleanL);
+              d[i] = nr;
+              d[i + 1] = ng;
+              d[i + 2] = nb;
+            } else {
+              // Clean treads/joints -> deep uniform titanium-violet slate
+              const cleanL = Math.max(0.14, Math.min(0.32, l * 1.15));
+              const [nr, ng, nb] = hslToRgb(0.7, 0.22, cleanL);
+              d[i] = nr;
+              d[i + 1] = ng;
+              d[i + 2] = nb;
+            }
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+        tex.image = canvas;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+      } catch {
+        // Fallback if canvas pixel read fails
+      }
+    };
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      '/models/wall-e.glb',
+      (gltf) => {
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const scale = 2.45 / maxDim;
+        model.scale.setScalar(scale);
+
+        const scaledBox = new THREE.Box3().setFromObject(model);
+        const scaledCenter = new THREE.Vector3();
+        scaledBox.getCenter(scaledCenter);
+        model.position.x -= scaledCenter.x;
+        model.position.z -= scaledCenter.z;
+        model.position.y -= scaledBox.min.y;
+
+        walleLeftArmBone = model.getObjectByName('bone_052') ?? null;
+        walleLeftHandBone = model.getObjectByName('bone_055') ?? model.getObjectByName('bone_054') ?? null;
+        walleRightArmBone = model.getObjectByName('bone_066') ?? null;
+        walleRightHandBone = model.getObjectByName('bone_069') ?? model.getObjectByName('bone_068') ?? null;
+        [walleLeftArmBone, walleRightArmBone].forEach((b) => {
+          if (b) walleRestQuat.set(b.name, b.quaternion.clone());
+        });
+
+        const processedMaps = new Set<THREE.Texture>();
+        model.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => {
+              if (!m || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+              const mat = m as THREE.MeshStandardMaterial;
+              const name = (mat.name || '').toLowerCase();
+
+              if (name.includes('lens')) {
+                mat.color.set('#E0F4FF');
+                mat.roughness = 0.02;
+                mat.metalness = 0.95;
+                mat.envMapIntensity = 2.8;
+                mat.emissive = new THREE.Color('#38BDF8');
+                mat.emissiveIntensity = 0.28;
+                mat.normalMap = null;
+              } else if (name.includes('body')) {
+                if (mat.map && !processedMaps.has(mat.map)) {
+                  processedMaps.add(mat.map);
+                  deRustAndBrightenTexture(mat.map, 'body');
+                }
+                // Remove pitted rust normal map so body looks brand-new & smooth
+                mat.normalMap = null;
+                mat.roughness = 0.22;
+                mat.metalness = 0.26;
+                mat.envMapIntensity = 1.95;
+              } else {
+                if (mat.map && !processedMaps.has(mat.map)) {
+                  processedMaps.add(mat.map);
+                  deRustAndBrightenTexture(mat.map, 'extrem');
+                }
+                mat.normalMap = null;
+                mat.roughness = 0.2;
+                mat.metalness = 0.52;
+                mat.envMapIntensity = 2.0;
+              }
+              mat.needsUpdate = true;
+            });
+          }
+        });
+
+        if (gltf.animations && gltf.animations.length > 0) {
+          botMixer = new THREE.AnimationMixer(model);
+          const idleClip =
+            gltf.animations.find((a) => a.name === 'WALE_Idle') || gltf.animations[0];
+          idleClip.tracks.forEach((tr) => {
+            walleIdleTracked.add(tr.name.split('.')[0]);
+          });
+          const action = botMixer.clipAction(idleClip);
+          action.setEffectiveTimeScale(0.85);
+          action.play();
+        }
+
+        const wrapper = new THREE.Group();
+        wrapper.position.set(0, 0.02, 0);
+        wrapper.add(model);
+        scene.add(wrapper);
+
+        customBotRoot = wrapper;
+        bot.root.visible = false;
+      },
+      undefined,
+      () => {
+        // Fallback: keep clean procedural mascot if /models/wall-e.glb fails to load
+      },
+    );
 
     // 4 FEATURE OBJECTS arranged around the central bot (revealed strictly one by one on scroll!)
     const featurePositions: Array<[number, number, number]> = [
@@ -1073,8 +1321,13 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
       const p = clamp(progressRef.current, 0, 1);
+
+      if (botMixer && !prefersReduced) {
+        botMixer.update(dt);
+      }
 
       // Reveal windows for the 4 features + wide pullback (0.78..0.87) + slow eye-dive (0.87..0.99)
       const reveals = [
@@ -1124,8 +1377,10 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
           (connectorGlowMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, 0);
         }
         bot.root.visible = false;
+        if (customBotRoot) customBotRoot.visible = false;
       } else {
-        bot.root.visible = true;
+        bot.root.visible = !customBotRoot;
+        if (customBotRoot) customBotRoot.visible = true;
         for (let i = 0; i < 4; i++) {
           const rv = reveals[i];
           const g = featureGroups[i];
@@ -1154,6 +1409,9 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       // Gentle idle breathing + occasional natural blinking
       if (!prefersReduced) {
         bot.root.position.y = 0.02 + Math.sin(t * 1.8) * 0.025;
+        if (customBotRoot) {
+          customBotRoot.position.y = 0.02 + Math.sin(t * 1.8) * 0.025;
+        }
         const blinkCycle = t % 3.8;
         const isBlinking = blinkCycle > 3.62 && blinkCycle < 3.78;
         const blinkAmount = isBlinking ? Math.sin(((blinkCycle - 3.62) / 0.16) * Math.PI) : 0;
@@ -1220,6 +1478,41 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       }
 
       bot.root.rotation.y += (targetBotYaw - bot.root.rotation.y) * 0.08;
+      if (customBotRoot) {
+        const featureYaw = authModeRef.current || p >= 0.78 || p < 0.11 ? 0 : targetBotYaw * 0.52;
+        smoothAim += (featureYaw - smoothAim) * 0.07;
+        customBotRoot.rotation.set(0, smoothAim, 0);
+        customBotRoot.position.x = 0;
+
+        // STRICT one-hand pointing:
+        const isLeftFeature = !authModeRef.current && p >= 0.11 && p < 0.45;
+        const isRightFeature = !authModeRef.current && p >= 0.45 && p < 0.78;
+        smoothPointL += ((isLeftFeature ? 1.0 : 0.0) - smoothPointL) * 0.085;
+        smoothPointR += ((isRightFeature ? 1.0 : 0.0) - smoothPointR) * 0.085;
+
+        if (walleRightArmBone && !walleIdleTracked.has(walleRightArmBone.name)) {
+          const r = walleRestQuat.get(walleRightArmBone.name);
+          if (r) walleRightArmBone.quaternion.copy(r);
+        }
+        if (walleLeftArmBone && !walleIdleTracked.has(walleLeftArmBone.name)) {
+          const r = walleRestQuat.get(walleLeftArmBone.name);
+          if (r) walleLeftArmBone.quaternion.copy(r);
+        }
+
+        if (p >= 0.11 && p < 0.28) {
+          smoothTargetL.lerp(featureGroups[0].position, 0.12);
+        } else if (p >= 0.28 && p < 0.45) {
+          smoothTargetL.lerp(featureGroups[1].position, 0.12);
+        }
+        if (p >= 0.45 && p < 0.62) {
+          smoothTargetR.lerp(featureGroups[2].position, 0.12);
+        } else if (p >= 0.62 && p < 0.78) {
+          smoothTargetR.lerp(featureGroups[3].position, 0.12);
+        }
+
+        aimArmAtWorldTarget(walleRightArmBone, walleRightHandBone, smoothTargetL, smoothPointL);
+        aimArmAtWorldTarget(walleLeftArmBone, walleLeftHandBone, smoothTargetR, smoothPointR);
+      }
       bot.head.rotation.y += (targetEyeX * 2.0 - bot.head.rotation.y) * 0.08;
       bot.head.rotation.x += (-targetEyeY * 1.4 - bot.head.rotation.x) * 0.08;
       for (const pupil of bot.eyePupils) {
@@ -1328,6 +1621,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (botMixer) botMixer.stopAllAction();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
       renderer.dispose();
