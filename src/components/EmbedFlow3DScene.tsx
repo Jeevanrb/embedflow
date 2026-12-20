@@ -742,7 +742,7 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.28;
+    renderer.toneMappingExposure = 1.38;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -771,6 +771,11 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
     const fillLight = new THREE.DirectionalLight('#e0f2fe', 0.95);
     fillLight.position.set(-6, 4, 12);
     scene.add(fillLight);
+
+    // Warm studio accent light to make WALL-E's yellow paint & glass eyes pop vibrantly
+    const heroAccent = new THREE.PointLight('#fff6d6', 2.4, 9.5);
+    heroAccent.position.set(1.2, 3.2, 3.6);
+    scene.add(heroAccent);
 
     // Undulating Satin Periwinkle Mountains
     const hillGeo = new THREE.PlaneGeometry(120, 62, 84, 48);
@@ -815,6 +820,41 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
     let customBotRoot: THREE.Object3D | null = null;
     let botMixer: THREE.AnimationMixer | null = null;
+    let walleNeckBone: THREE.Object3D | null = null;
+    let walleEyesBone: THREE.Object3D | null = null;
+    let walleLeftArmBone: THREE.Object3D | null = null;
+    let walleRightArmBone: THREE.Object3D | null = null;
+    const walleIdleTracked = new Set<string>();
+    const walleRestEuler = new Map<string, THREE.Euler>();
+    let smoothAim = 0;
+    let smoothLookX = 0;
+    let smoothLookY = 0;
+    let smoothPointL = 0;
+    let smoothPointR = 0;
+
+    // Enhance a texture's color saturation, contrast & brightness via offscreen canvas
+    const enhanceTextureVibrancy = (tex: THREE.Texture | null, filterCss: string) => {
+      if (!tex || !tex.image) return;
+      const img = tex.image as HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+      const w = (img as HTMLImageElement).naturalWidth || (img as HTMLCanvasElement).width || 0;
+      const h = (img as HTMLImageElement).naturalHeight || (img as HTMLCanvasElement).height || 0;
+      if (w < 4 || h < 4) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.filter = filterCss;
+        ctx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+        tex.image = canvas;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+      } catch {
+        // Ignore if browser rejects canvas filter
+      }
+    };
+
     const gltfLoader = new GLTFLoader();
     gltfLoader.load(
       '/models/wall-e.glb',
@@ -836,7 +876,17 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         model.position.z -= scaledCenter.z;
         model.position.y -= scaledBox.min.y;
 
-        // Enhance WALL-E's colors, PBR metalness/roughness, and glossy glass eye lenses
+        // Grab rigged bones so WALL-E can look with his eyes & point hands toward features
+        walleNeckBone = model.getObjectByName('bone_019') ?? null;
+        walleEyesBone = model.getObjectByName('bone_024') ?? null;
+        walleLeftArmBone = model.getObjectByName('bone_052') ?? null;
+        walleRightArmBone = model.getObjectByName('bone_066') ?? null;
+        [walleNeckBone, walleEyesBone, walleLeftArmBone, walleRightArmBone].forEach((b) => {
+          if (b) walleRestEuler.set(b.name, b.rotation.clone());
+        });
+
+        // Enhance WALL-E's colors, texture saturation, PBR sheen & glossy glass eye lenses
+        const processedMaps = new Set<THREE.Texture>();
         model.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
             const mesh = child as THREE.Mesh;
@@ -850,24 +900,30 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
               const name = (mat.name || '').toLowerCase();
 
               if (name.includes('lens')) {
-                mat.color.set('#cceeff');
-                mat.roughness = 0.06;
-                mat.metalness = 0.92;
-                mat.envMapIntensity = 2.4;
+                mat.color.set('#d8f3ff');
+                mat.roughness = 0.04;
+                mat.metalness = 0.94;
+                mat.envMapIntensity = 2.55;
                 mat.emissive = new THREE.Color('#38bdf8');
-                mat.emissiveIntensity = 0.34;
+                mat.emissiveIntensity = 0.45;
               } else if (name.includes('body')) {
-                // Boost warm golden-yellow body richness & studio sheen
-                mat.color.offsetHSL(0, 0.14, 0.08);
-                mat.roughness = 0.34;
-                mat.metalness = 0.42;
-                mat.envMapIntensity = 1.65;
+                if (mat.map && !processedMaps.has(mat.map)) {
+                  processedMaps.add(mat.map);
+                  enhanceTextureVibrancy(mat.map, 'saturate(1.55) contrast(1.14) brightness(1.08)');
+                }
+                mat.color.offsetHSL(0, 0.22, 0.08);
+                mat.roughness = 0.29;
+                mat.metalness = 0.34;
+                mat.envMapIntensity = 1.78;
               } else {
-                // Arms, neck & tracks: crisp brushed titanium / warm steel
-                mat.color.offsetHSL(0, 0.04, 0.08);
-                mat.roughness = 0.3;
-                mat.metalness = 0.65;
-                mat.envMapIntensity = 1.75;
+                if (mat.map && !processedMaps.has(mat.map)) {
+                  processedMaps.add(mat.map);
+                  enhanceTextureVibrancy(mat.map, 'saturate(1.30) contrast(1.12) brightness(1.08)');
+                }
+                mat.color.offsetHSL(0, 0.08, 0.09);
+                mat.roughness = 0.28;
+                mat.metalness = 0.62;
+                mat.envMapIntensity = 1.85;
               }
               mat.needsUpdate = true;
             });
@@ -879,6 +935,9 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
           botMixer = new THREE.AnimationMixer(model);
           const idleClip =
             gltf.animations.find((a) => a.name === 'WALE_Idle') || gltf.animations[0];
+          idleClip.tracks.forEach((tr) => {
+            walleIdleTracked.add(tr.name.split('.')[0]);
+          });
           const action = botMixer.clipAction(idleClip);
           action.setEffectiveTimeScale(0.85);
           action.play();
@@ -919,32 +978,50 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
       scene.add(g);
     });
 
-    // 4 smooth 3D lines connecting the BOTTOM of the central bot to each feature object
+    // 4 thin glowing lavender neon lines connecting the central bot to each feature object
     // Drawn progressively as each scroll stage completes!
     const lineMat = new THREE.MeshPhysicalMaterial({
-      color: '#6366f1',
-      emissive: '#4f46e5',
-      emissiveIntensity: 0.92,
-      roughness: 0.12,
-      clearcoat: 0.9,
+      color: '#f3e8ff',
+      emissive: '#c084fc',
+      emissiveIntensity: 2.35,
+      roughness: 0.08,
+      clearcoat: 1.0,
+    });
+    const lineGlowMat = new THREE.MeshBasicMaterial({
+      color: '#a855f7',
+      transparent: true,
+      opacity: 0.3,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
     const connectorMeshes: THREE.Mesh[] = [];
+    const connectorGlowMeshes: THREE.Mesh[] = [];
     const totalIndicesList: number[] = [];
+    const totalGlowIndicesList: number[] = [];
 
     featurePositions.forEach(([fx, fy, fz]) => {
-      // Keep every control point cleanly ABOVE the floor (y >= 0.14) so lines never clip underground!
-      const start = new THREE.Vector3(fx * 0.12, 0.16, fz * 0.12 + 0.1);
-      const mid1 = new THREE.Vector3(fx * 0.44, 0.14, fz * 0.36);
-      const mid2 = new THREE.Vector3(fx * 0.86, 0.24, fz * 0.84);
+      // Keep every control point cleanly ABOVE the floor (y >= 0.16) so lines never clip underground!
+      const start = new THREE.Vector3(fx * 0.12, 0.18, fz * 0.12 + 0.1);
+      const mid1 = new THREE.Vector3(fx * 0.44, 0.16, fz * 0.36);
+      const mid2 = new THREE.Vector3(fx * 0.86, 0.28, fz * 0.84);
       const end = new THREE.Vector3(fx, fy - 1.12, fz);
       const curve = new THREE.CatmullRomCurve3([start, mid1, mid2, end]);
-      const geo = new THREE.TubeGeometry(curve, 64, 0.065, 10, false);
+
+      const geo = new THREE.TubeGeometry(curve, 64, 0.022, 10, false);
       const mesh = new THREE.Mesh(geo, lineMat);
       const count = geo.index ? geo.index.count : geo.attributes.position.count;
       totalIndicesList.push(count);
       geo.setDrawRange(0, 0);
       scene.add(mesh);
       connectorMeshes.push(mesh);
+
+      const glowGeo = new THREE.TubeGeometry(curve, 64, 0.056, 10, false);
+      const glowMesh = new THREE.Mesh(glowGeo, lineGlowMat);
+      const glowCount = glowGeo.index ? glowGeo.index.count : glowGeo.attributes.position.count;
+      totalGlowIndicesList.push(glowCount);
+      glowGeo.setDrawRange(0, 0);
+      scene.add(glowMesh);
+      connectorGlowMeshes.push(glowMesh);
     });
 
     // 3D Cinema Wind / Speed Streaks (rush past camera during fast zoom into the bot's eyes!)
@@ -1083,13 +1160,14 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
         for (let i = 0; i < 4; i++) {
           featureGroups[i].visible = false;
           (connectorMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, 0);
+          (connectorGlowMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, 0);
         }
         bot.root.visible = false;
         if (customBotRoot) customBotRoot.visible = false;
       } else {
         bot.root.visible = !customBotRoot;
         if (customBotRoot) customBotRoot.visible = true;
-        // Update each feature object visibility, scale, gentle hover, and progressive line draw
+        // Update each feature object visibility, scale, gentle hover, and progressive neon line draw
         for (let i = 0; i < 4; i++) {
           const rv = reveals[i];
           const g = featureGroups[i];
@@ -1100,7 +1178,9 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
           g.lookAt(camera.position.x, g.position.y, camera.position.z);
 
           const drawCount = Math.floor(totalIndicesList[i] * lineDraws[i]);
+          const glowDrawCount = Math.floor(totalGlowIndicesList[i] * lineDraws[i]);
           (connectorMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, drawCount);
+          (connectorGlowMeshes[i].geometry as THREE.BufferGeometry).setDrawRange(0, glowDrawCount);
         }
       }
 
@@ -1168,8 +1248,38 @@ export function EmbedFlow3DScene({ scrollProgress, authMode = false }: EmbedFlow
 
       bot.root.rotation.y += (targetBotYaw - bot.root.rotation.y) * 0.08;
       if (customBotRoot) {
-        customBotRoot.rotation.y += (targetBotYaw - customBotRoot.rotation.y) * 0.08;
-        customBotRoot.rotation.x += (-targetEyeY * 0.9 - customBotRoot.rotation.x) * 0.08;
+        // Subtle natural body turn & lean toward the revealing feature
+        customBotRoot.rotation.y += (targetBotYaw * 0.85 - customBotRoot.rotation.y) * 0.08;
+        customBotRoot.rotation.x += (-targetEyeY * 1.1 - customBotRoot.rotation.x) * 0.08;
+        customBotRoot.rotation.z += (-targetBotYaw * 0.09 - customBotRoot.rotation.z) * 0.08;
+        customBotRoot.position.x += (targetBotYaw * 0.22 - customBotRoot.position.x) * 0.06;
+
+        // Bulletproof drift-free skeletal look & hand pointing on top of WALE_Idle
+        smoothAim += (targetBotYaw - smoothAim) * 0.08;
+        smoothLookX += (targetEyeX - smoothLookX) * 0.1;
+        smoothLookY += (targetEyeY - smoothLookY) * 0.1;
+        const targetPL = Math.max(0, -targetBotYaw) * 1.45;
+        const targetPR = Math.max(0, targetBotYaw) * 1.45;
+        smoothPointL += (targetPL - smoothPointL) * 0.09;
+        smoothPointR += (targetPR - smoothPointR) * 0.09;
+
+        const applyBoneDelta = (bone: THREE.Object3D | null, dx: number, dy: number, dz: number) => {
+          if (!bone) return;
+          if (!walleIdleTracked.has(bone.name)) {
+            const rest = walleRestEuler.get(bone.name);
+            if (rest) bone.rotation.copy(rest);
+          }
+          bone.rotation.x += dx;
+          bone.rotation.y += dy;
+          bone.rotation.z += dz;
+        };
+
+        applyBoneDelta(walleNeckBone, -smoothLookY * 2.0, smoothAim * 0.48, 0);
+        applyBoneDelta(walleEyesBone, -smoothLookY * 2.8, smoothLookX * 3.8, 0);
+        // Viewer's left (-X arm): raise & point out to Features 1 & 2
+        applyBoneDelta(walleRightArmBone, -smoothPointL * 0.65, 0, -smoothPointL * 0.55);
+        // Viewer's right (+X arm): raise & point out to Features 3 & 4
+        applyBoneDelta(walleLeftArmBone, -smoothPointR * 0.65, 0, smoothPointR * 0.55);
       }
       bot.head.rotation.y += (targetEyeX * 2.2 - bot.head.rotation.y) * 0.08;
       bot.head.rotation.x += (-targetEyeY * 1.4 - bot.head.rotation.x) * 0.08;

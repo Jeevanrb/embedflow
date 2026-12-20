@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api, setAuthToken } from '../api';
+import { CountryCodePicker } from './CountryCodePicker';
 import { COUNTRY_CODES } from '../lib/countryCodes';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { AdminProfile, OwnerProfile, PortalMode } from '../types';
@@ -870,19 +871,10 @@ export function AuthScreen({
                           Mobile Number
                         </label>
                         <div className="flex gap-2">
-                          <select
-                            id="auth-country-code"
-                            aria-label="Country code"
+                          <CountryCodePicker
                             value={countryIso}
-                            onChange={(e) => setCountryIso(e.target.value)}
-                            className="h-11 px-2.5 rounded-xl bg-white/75 border border-indigo-200/80 text-sm text-[#111936] transition-all focus:outline-none focus:bg-white focus:border-[#4338ca] focus:ring-2 focus:ring-[#4338ca]/15 shrink-0 cursor-pointer"
-                          >
-                            {COUNTRY_CODES.map((c) => (
-                              <option key={c.iso} value={c.iso}>
-                                {c.flag} {c.dialCode} ({c.iso})
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(option) => setCountryIso(option.iso)}
+                          />
                           <input
                             id="auth-contact"
                             type="tel"
