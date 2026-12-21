@@ -36,7 +36,7 @@ export function AdminWidgetTab({ clients, selectedWebsiteId, onSelectWebsite }: 
     setRecipientEmail(selectedClient.owner.email);
     setSubject(`Your EmbedFlow Chatbot Integration Code for ${selectedClient.website.name}`);
     setMessage(
-      `Hello ${selectedClient.owner.name},\n\nYour chatbot for ${selectedClient.website.name} (${selectedClient.website.url}) is ready. Paste this snippet before </body>:\n\n${snippet}\n\nBest regards,\nEmbedFlow Team`,
+      `Your EmbedFlow chatbot for ${selectedClient.website.name} (${selectedClient.website.url}) is ready for integration.`,
     );
     setEmailError(null);
     setEmailResult(null);

@@ -48,8 +48,9 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
       headers.set('Content-Type', 'application/json');
     }
 
+    const timeoutMs = method === 'GET' ? REQUEST_TIMEOUT_MS : 60000;
     const controller = new AbortController();
-    const timer = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetch(targetUrl, {
         ...init,
@@ -82,6 +83,42 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   // Auth
+  requestOtp(payload: { name: string; email: string; contactDetails?: string; password: string }) {
+    return apiFetch<{ sent: boolean; email: string; provider: 'smtp' | 'resend'; expiresInSeconds: number }>(
+      '/api/auth/request-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  resendOtp(payload: { email: string }) {
+    return apiFetch<{ sent: boolean; email: string; provider: 'smtp' | 'resend'; expiresInSeconds: number }>(
+      '/api/auth/resend-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+  verifyOtp(payload: { email: string; code: string }) {
+    return apiFetch<{ token: string; owner: OwnerProfile; managedGeminiAvailable: boolean }>('/api/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  forgotPassword(payload: { email: string }) {
+    return apiFetch<{ sent: boolean }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  resetPassword(payload: { email: string; code: string; newPassword: string }) {
+    return apiFetch<{ updated: boolean }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   register(payload: { name: string; email: string; contactDetails?: string; password: string }) {
     return apiFetch<{ token: string; owner: OwnerProfile; managedGeminiAvailable: boolean }>('/api/auth/register', {
       method: 'POST',

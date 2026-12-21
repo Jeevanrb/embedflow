@@ -27,8 +27,9 @@ function normalizeCustomAvatarUrl(input: unknown): string | null {
   if (input === null || input === '') return null;
   if (typeof input !== 'string') return null;
   const trimmed = input.trim();
-  if (trimmed.length > 450_000) {
-    throw new Error('Uploaded logo image is too large. Please choose a smaller image (under ~300 KB).');
+  // Supports up to a full 10 MB binary image base64-encoded (~13.33M chars + data URL header)
+  if (trimmed.length > 14_500_000) {
+    throw new Error('Uploaded logo image exceeds the 10 MB maximum limit.');
   }
   if (/^data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
     return trimmed;

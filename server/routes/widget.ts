@@ -34,7 +34,13 @@ export function isOriginAllowed(originHeader: string | undefined, allowedOrigins
     return true;
   }
 
-  return allowed.some((o) => o.trim().replace(/\/$/, '').toLowerCase() === cleanOrigin);
+  const normalizeLoopback = (o: string) =>
+    o.replace('://127.0.0.1', '://localhost').replace('://[::1]', '://localhost');
+  const normIncoming = normalizeLoopback(cleanOrigin);
+  return allowed.some((o) => {
+    const cleanAllowed = o.trim().replace(/\/$/, '').toLowerCase();
+    return cleanAllowed === cleanOrigin || normalizeLoopback(cleanAllowed) === normIncoming;
+  });
 }
 
 function getRequestOrigin(req: Request): string {
@@ -77,8 +83,12 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
     res.send(buildWidgetScript());
   });
 
-  // Independent external test website HTML page (demonstrates real <script> embed on a host site with competing CSS & host <form>)
+  // Independent external test website HTML page (development/test-only; blocked in production)
   router.get('/test-site', async (req, res) => {
+    if (process.env.NODE_ENV === 'production' && process.env.ENABLE_TEST_SITE !== 'true') {
+      res.status(404).json({ error: 'Not found' });
+      return;
+    }
     const requestedWidgetId = String(req.query?.widgetId ?? '').trim();
     let widgetId = requestedWidgetId;
     let siteName = 'Demo Storefront';

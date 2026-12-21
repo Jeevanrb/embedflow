@@ -477,6 +477,10 @@ export function buildWidgetScript(): string {
   };
 
   function autoInit() {
+    if (!document.body) {
+      window.setTimeout(autoInit, 20);
+      return;
+    }
     var scripts = document.querySelectorAll('script[data-widget-id]');
     for (var i = 0; i < scripts.length; i++) {
       var script = scripts[i];

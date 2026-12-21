@@ -7,6 +7,8 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { AiBurstTransition } from './components/AiBurstTransition';
 import { AuthScreen } from './components/AuthScreen';
 import { LandingShowcase, type FeatureScreenAnchor } from './components/LandingShowcase';
+import { RibbonWaveCanvas } from './components/RibbonWaveCanvas';
+import { TabStageHeader } from './components/TabStageHeader';
 import { TopNav } from './components/TopNav';
 
 const loadAdminOverviewTab = () =>
@@ -52,6 +54,7 @@ export default function App() {
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
   const [adminOverview, setAdminOverview] = useState<AdminOverviewResponse | null>(null);
   const [loadingAdminOverview, setLoadingAdminOverview] = useState(false);
+  const [adminOverviewError, setAdminOverviewError] = useState<string | null>(null);
   const [adminSelectedWebsiteId, setAdminSelectedWebsiteId] = useState<string | null>(null);
 
   const [websites, setWebsites] = useState<WebsiteItem[]>([]);
@@ -92,13 +95,6 @@ export default function App() {
       if (prev && res.websites.some((w) => w.id === prev)) return prev;
       return res.websites[0]?.id ?? null;
     });
-    const prefetchId = (selectId && res.websites.some((w) => w.id === selectId) ? selectId : res.websites[0]?.id) ?? null;
-    if (prefetchId) {
-      // Immediately warm Config, Knowledge & Conversations in parallel (saves an extra render round-trip)
-      void api.getConfig(prefetchId).then((r) => setCachedConfig(prefetchId, r.config)).catch(() => {});
-      void api.listKnowledge(prefetchId).then((r) => setCachedKnowledge(prefetchId, r.documents)).catch(() => {});
-      void api.listConversations(prefetchId).then((r) => setCachedConversations(prefetchId, r.conversations)).catch(() => {});
-    }
     if (res.websites.length === 0) {
       setActiveTab('websites');
     }
@@ -168,6 +164,7 @@ export default function App() {
 
   const loadAdminOverview = useCallback(async () => {
     setLoadingAdminOverview(true);
+    setAdminOverviewError(null);
     try {
       const res = await api.getAdminOverview();
       setAdminOverview(res);
@@ -175,8 +172,8 @@ export default function App() {
         if (prev && res.clients.some((c) => c.website.id === prev)) return prev;
         return res.clients[0]?.website.id ?? null;
       });
-    } catch {
-      setAdminOverview(null);
+    } catch (err) {
+      setAdminOverviewError(err instanceof Error ? err.message : 'Failed to load registered clients from server.');
     } finally {
       setLoadingAdminOverview(false);
     }
@@ -316,7 +313,10 @@ export default function App() {
             mode="admin"
             user={admin}
             activeTab={adminTab}
-            onSelectTab={(tab) => setAdminTab(tab as AdminTab)}
+            onSelectTab={(tab) => {
+              setAdminTab(tab as AdminTab);
+              window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+            }}
             onSignOut={handleSignOut}
             onRefresh={() => void loadAdminOverview()}
             refreshing={loadingAdminOverview}
@@ -336,11 +336,14 @@ export default function App() {
                     <AdminOverviewTab
                       overview={adminOverview}
                       loading={loadingAdminOverview}
+                      error={adminOverviewError}
+                      onRetry={() => void loadAdminOverview()}
                       selectedWebsiteId={adminSelectedWebsiteId}
                       onSelectWebsite={setAdminSelectedWebsiteId}
                       onOpenWidgetTab={(websiteId) => {
                         setAdminSelectedWebsiteId(websiteId);
                         setAdminTab('widget');
+                        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
                       }}
                       onClientDeleted={() => void loadAdminOverview()}
                     />
@@ -379,7 +382,10 @@ export default function App() {
           mode="client"
           user={owner}
           activeTab={activeTab}
-          onSelectTab={(tab) => setActiveTab(tab as DashboardTab)}
+          onSelectTab={(tab) => {
+            setActiveTab(tab as DashboardTab);
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          }}
           onSignOut={handleSignOut}
           onRefresh={() => {
             if (activeWebsite) void loadOverview(activeWebsite.id);
@@ -410,22 +416,34 @@ export default function App() {
                     onGoToKnowledge={() => setActiveTab('knowledge')}
                   />
                 ) : !activeWebsite ? (
-                  <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-12 text-center max-w-xl mx-auto mt-10">
-                    <h2 className="text-lg font-semibold text-slate-900">
-                      {websitesLoaded ? 'Connect your website' : 'Loading websites...'}
-                    </h2>
-                    <p className="mt-2 text-sm text-slate-600">
-                      Enter your website URL and grant access permission to configure your AI chatbot.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('websites')}
-                      className="prism-btn mt-5 h-10 px-6 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
-                    >
-                      <Plus className="w-4 h-4" aria-hidden="true" />
-                      Register Website
-                    </button>
-                  </section>
+                  <div>
+                    <TabStageHeader
+                      eyebrow="Client Overview"
+                      title="Connect your website to"
+                      highlight="launch your studio."
+                    />
+                    <div className="max-w-xl mx-auto -mt-44 relative z-30 pb-12">
+                      <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-10 text-center">
+                        <h2 className="text-lg font-semibold text-slate-900">
+                          {websitesLoaded ? 'Connect your website' : 'Loading websites...'}
+                        </h2>
+                        <p className="mt-2 text-sm text-slate-600">
+                          Enter your website URL and grant access permission to configure your AI chatbot.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('websites')}
+                          className="prism-btn mt-5 h-10 px-6 rounded-xl text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                          Register Website
+                        </button>
+                      </section>
+                    </div>
+                    <div className="h-32 w-full mt-4 -mx-4 lg:-mx-8">
+                      <RibbonWaveCanvas />
+                    </div>
+                  </div>
                 ) : (
                   <>
                     {activeTab === 'overview' && (

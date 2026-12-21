@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, CheckCircle2, ImagePlus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { BOT_AVATARS, DEFAULT_BOT_AVATAR, getBotAvatar, type BotAvatarId } from '../lib/botAvatars';
@@ -24,12 +24,14 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const successBannerRef = useRef<HTMLDivElement | null>(null);
 
   const [botName, setBotName] = useState(initialCached?.botName ?? '');
   const [welcomeMessage, setWelcomeMessage] = useState(initialCached?.welcomeMessage ?? '');
   const [brandColor, setBrandColor] = useState(initialCached?.brandColor ?? '#2563EB');
   const [avatarId, setAvatarId] = useState<BotAvatarId>(getBotAvatar(initialCached?.avatarId).id);
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(initialCached?.customAvatarUrl ?? null);
+  const [uploadedLogoMeta, setUploadedLogoMeta] = useState<{ name: string; sizeLabel: string } | null>(null);
   const [fallbackReply, setFallbackReply] = useState(initialCached?.fallbackReply ?? '');
   const [systemInstructions, setSystemInstructions] = useState(initialCached?.systemInstructions ?? '');
 
@@ -85,23 +87,33 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setError('Please upload a valid image file (PNG, JPG, WebP, SVG, GIF).');
       return;
     }
-    if (file.size > 320 * 1024) {
-      setError('Image file is too large. Please upload an image under 300 KB.');
+    const MAX_LOGO_BYTES = 10 * 1024 * 1024; // 10 MB max
+    if (file.size > MAX_LOGO_BYTES) {
+      setError(`Image file is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is 10 MB.`);
       return;
     }
+    const sizeLabel =
+      file.size >= 1024 * 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : null;
       if (result) {
         setCustomAvatarUrl(result);
+        setUploadedLogoMeta({ name: file.name, sizeLabel });
         setError(null);
         markDirty();
       }
+    };
+    reader.onerror = () => {
+      setError('Could not read the selected image file. Please try another image.');
     };
     reader.readAsDataURL(file);
   };
@@ -126,6 +138,13 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
       setSubmitted(true);
       setDirty(false);
       setSuccess(`Details submitted successfully! The admin will contact you through ${ownerEmail} shortly.`);
+      window.setTimeout(() => {
+        if (successBannerRef.current) {
+          successBannerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 60);
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to submit details.');
@@ -198,8 +217,9 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
           )}
           {success && (
             <div
+              ref={successBannerRef}
               role="status"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-800 flex items-start gap-2.5 shadow-sm"
+              className="scroll-mt-28 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-800 flex items-start gap-2.5 shadow-sm"
             >
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{success}</span>
@@ -390,7 +410,8 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
                 <div>
                   <div className="text-xs font-semibold text-slate-900">Or Import Custom Bot Logo (Any Image Format)</div>
                   <p className="text-[11px] text-slate-600 mt-0.5">
-                    Quality depends on the quality of the image uploaded. Max ~300 KB.
+                    Quality depends on the quality of the image uploaded. Max 10 MB.
+                    {uploadedLogoMeta && customAvatarUrl ? ` · ${uploadedLogoMeta.name} (${uploadedLogoMeta.sizeLabel})` : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -409,6 +430,7 @@ export function ConfigTab({ website, ownerEmail, onSaved, onGoToConversations }:
                       type="button"
                       onClick={() => {
                         setCustomAvatarUrl(null);
+                        setUploadedLogoMeta(null);
                         markDirty();
                       }}
                       className="h-9 px-3 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"

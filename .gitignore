@@ -6,10 +6,18 @@ data/
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite3
+*.sql
+*.bak
+*.key
+*.pem
+*.crt
 supabase/.temp/
 .DS_Store
 *.log
-.env*
+.env
+.env.*
 !.env.example
 
 # Local Netlify folder

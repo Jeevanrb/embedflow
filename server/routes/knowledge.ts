@@ -22,24 +22,29 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
   const crawlLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 15, keyPrefix: 'crawl' });
 
   router.get('/', requireAuth, requireOwned, async (req, res) => {
-    const docs = await db.query<KnowledgeDocumentRecord>(
-      `SELECT id, website_id, title, source_type, source_ref, content, chunk_count, char_count, created_at
-       FROM knowledge_documents WHERE website_id = ? ORDER BY created_at DESC`,
-      [req.website!.id],
-    );
+    try {
+      const docs = await db.query<KnowledgeDocumentRecord>(
+        `SELECT id, website_id, title, source_type, source_ref, content, chunk_count, char_count, created_at
+         FROM knowledge_documents WHERE website_id = ? ORDER BY created_at DESC`,
+        [req.website!.id],
+      );
 
-    res.json({
-      documents: docs.map((d) => ({
-        id: d.id,
-        title: d.title,
-        sourceType: d.source_type,
-        sourceRef: d.source_ref,
-        preview: d.content.slice(0, 220),
-        chunkCount: d.chunk_count,
-        charCount: d.char_count,
-        createdAt: d.created_at,
-      })),
-    });
+      res.json({
+        documents: docs.map((d) => ({
+          id: d.id,
+          title: d.title,
+          sourceType: d.source_type,
+          sourceRef: d.source_ref,
+          preview: d.content.slice(0, 220),
+          chunkCount: d.chunk_count,
+          charCount: d.char_count,
+          createdAt: d.created_at,
+        })),
+      });
+    } catch (err) {
+      console.error('[Knowledge GET Error]', err);
+      res.status(500).json({ error: 'Failed to load knowledge documents.' });
+    }
   });
 
   router.post('/text', requireAuth, requireOwned, async (req, res) => {

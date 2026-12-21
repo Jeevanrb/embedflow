@@ -23,8 +23,11 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get(/^(?!\/api\/).*/, (_req, res) => {
+    app.use(express.static(distDir, { dotfiles: 'deny', index: false }));
+    app.get(/^(?!\/api\/).*/, (req, res) => {
+      if (req.path.startsWith('/admin') || req.path.startsWith('/auth')) {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
         res.sendFile(indexFile);

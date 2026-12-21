@@ -161,12 +161,22 @@ export async function ingestKnowledgeDocument(
     ],
   );
 
-  for (let i = 0; i < chunks.length; i++) {
-    const embedding = computeEmbedding(`${cleanTitle}. ${chunks[i]}`);
+  const BATCH_SIZE = 25;
+  for (let start = 0; start < chunks.length; start += BATCH_SIZE) {
+    const slice = chunks.slice(start, start + BATCH_SIZE);
+    const placeholders: string[] = [];
+    const values: (string | number)[] = [];
+    for (let j = 0; j < slice.length; j++) {
+      const idx = start + j;
+      const chunkContent = slice[j];
+      const embedding = computeEmbedding(`${cleanTitle}. ${chunkContent}`);
+      placeholders.push('(?, ?, ?, ?, ?, ?, ?)');
+      values.push(generateId('chk'), docId, params.websiteId, idx, chunkContent, JSON.stringify(embedding), now);
+    }
     await db.run(
       `INSERT INTO knowledge_chunks (id, document_id, website_id, chunk_index, content, embedding_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [generateId('chk'), docId, params.websiteId, i, chunks[i], JSON.stringify(embedding), now],
+       VALUES ${placeholders.join(', ')}`,
+      values,
     );
   }
 

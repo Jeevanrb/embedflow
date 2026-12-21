@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import type { DatabaseClient } from './db';
-import { securityHeadersMiddleware } from './middleware/securityHeaders';
+import { blockSensitivePathsMiddleware, securityHeadersMiddleware } from './middleware/securityHeaders';
 import { createAdminRouter } from './routes/admin';
 import { createAuthRouter } from './routes/auth';
 import { createConfigRouter } from './routes/config';
@@ -20,7 +20,8 @@ export function createSecureBotApp(db: DatabaseClient): Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(securityHeadersMiddleware);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(blockSensitivePathsMiddleware);
+  app.use(express.json({ limit: '16mb' }));
 
   // Allow configured frontend origin (e.g. Netlify SPA) to call authenticated dashboard APIs
   const allowedFrontendOrigins = (process.env.FRONTEND_ORIGIN || '')

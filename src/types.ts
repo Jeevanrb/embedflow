@@ -98,6 +98,16 @@ export interface AdminClientRecord {
   conversationCount: number;
 }
 
+export interface AdminRegisteredAccount {
+  id: string;
+  name: string;
+  email: string;
+  contactDetails: string | null;
+  status: 'no_website' | 'awaiting_verification';
+  createdAt: string;
+  source: 'owner' | 'supabase_profile';
+}
+
 export interface AdminOverviewResponse {
   totals: {
     totalClients: number;
@@ -106,6 +116,7 @@ export interface AdminOverviewResponse {
     totalThreats: number;
   };
   clients: AdminClientRecord[];
+  registeredAccounts?: AdminRegisteredAccount[];
   recentThreats: AdminThreatEvent[];
 }
 

@@ -75,11 +75,16 @@ export function createWebsitesRouter(db: DatabaseClient): Router {
   const requireOwned = createWebsiteOwnershipMiddleware(db);
 
   router.get('/', requireAuth, async (req, res) => {
-    const rows = await db.query<WebsiteRecord>(
-      'SELECT * FROM websites WHERE owner_id = ? ORDER BY created_at DESC',
-      [req.auth!.ownerId],
-    );
-    res.json({ websites: rows.map(serializeWebsite) });
+    try {
+      const rows = await db.query<WebsiteRecord>(
+        'SELECT * FROM websites WHERE owner_id = ? ORDER BY created_at DESC',
+        [req.auth!.ownerId],
+      );
+      res.json({ websites: rows.map(serializeWebsite) });
+    } catch (err) {
+      console.error('[Websites GET Error]', err);
+      res.status(500).json({ error: 'Failed to load websites.' });
+    }
   });
 
   router.post('/', requireAuth, async (req, res) => {

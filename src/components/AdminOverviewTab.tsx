@@ -6,6 +6,7 @@ import {
   Code2,
   Copy,
   Mail,
+  RefreshCw,
   Send,
   ShieldAlert,
   Trash2,
@@ -22,6 +23,8 @@ import type { AdminClientRecord, AdminOverviewResponse } from '../types';
 interface AdminOverviewTabProps {
   overview: AdminOverviewResponse | null;
   loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   selectedWebsiteId: string | null;
   onSelectWebsite: (websiteId: string) => void;
   onOpenWidgetTab: (websiteId: string) => void;
@@ -46,6 +49,8 @@ function formatDate(iso: string | null | undefined): string {
 export function AdminOverviewTab({
   overview,
   loading,
+  error,
+  onRetry,
   selectedWebsiteId,
   onSelectWebsite,
   onOpenWidgetTab,
@@ -245,13 +250,40 @@ export function AdminOverviewTab({
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
               {/* Left: Registered Clients List */}
               <section className="xl:col-span-5 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/60">
+                <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-slate-900">Registered Clients &amp; Websites</h2>
+                  {onRetry && (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      disabled={loading}
+                      aria-label="Refresh registered clients"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                      Refresh
+                    </button>
+                  )}
                 </div>
+
+                {error && (
+                  <div role="alert" className="m-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center justify-between gap-3">
+                    <span>{error}</span>
+                    {onRetry && (
+                      <button
+                        type="button"
+                        onClick={onRetry}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold hover:bg-rose-100 shrink-0 cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {clients.length === 0 ? (
                   <div className="p-8 text-center text-sm text-slate-500">
-                    No clients have registered a website yet.
+                    {loading ? 'Loading registered clients...' : error ? 'Could not load clients.' : 'No clients have registered a website yet.'}
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
@@ -303,6 +335,43 @@ export function AdminOverviewTab({
                     })}
                   </div>
                 )}
+
+                {overview?.registeredAccounts && overview.registeredAccounts.length > 0 && (
+                  <div className="border-t border-slate-200 bg-slate-50/50">
+                    <div className="px-5 py-3 border-b border-slate-200/70 flex items-center justify-between">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        Registered Accounts (Pending Website)
+                      </h3>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {overview.registeredAccounts.length}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {overview.registeredAccounts.map((acct) => (
+                        <div key={`${acct.source}-${acct.id}`} className="px-5 py-3.5 bg-white/80">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-slate-900 truncate">{acct.name}</div>
+                              <div className="text-xs text-slate-600 truncate">{acct.email}</div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 border ${
+                                acct.status === 'awaiting_verification'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-sky-50 text-sky-700 border-sky-200'
+                              }`}
+                            >
+                              {acct.status === 'awaiting_verification' ? 'Awaiting OTP' : 'No Website Yet'}
+                            </span>
+                          </div>
+                          {acct.contactDetails && (
+                            <div className="mt-1 text-[11px] text-slate-500">{acct.contactDetails}</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
 
               {/* Right: Specific Registered Client Details */}
@@ -321,16 +390,8 @@ export function AdminOverviewTab({
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setGeneratedSnippetForId(selectedClient.website.id)}
-                          className="prism-btn h-9 px-4 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
-                        >
-                          <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          Generate Embed Code
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => onOpenWidgetTab(selectedClient.website.id)}
-                          className="h-9 px-4 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          className="prism-btn h-9 px-4 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                         >
                           Open Widget Studio
                         </button>

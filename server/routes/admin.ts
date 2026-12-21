@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { generateId, signSessionToken, verifySessionToken } from '../crypto';
 import type { DatabaseClient } from '../db';
+import { EmailDeliveryError, escapeHtml, sendEmail } from '../email/mailer';
 import { createRateLimiter } from '../middleware/rateLimit';
 import type {
   ChatbotConfigRecord,
@@ -11,10 +12,18 @@ import type {
   WebsiteRecord,
 } from '../types';
 
-function getAdminCredentials(): { email: string; password: string } {
+function getAdminCredentials(): { email: string; password: string } | null {
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD?.trim();
+  if (email && password) {
+    return { email, password };
+  }
+  if (process.env.NODE_ENV === 'production') {
+    return null;
+  }
   return {
-    email: (process.env.ADMIN_EMAIL?.trim() || 'admin@securebot.local').toLowerCase(),
-    password: process.env.ADMIN_PASSWORD?.trim() || 'Admin@123456',
+    email: email || 'admin@securebot.local',
+    password: password || 'Admin@123456',
   };
 }
 
@@ -54,6 +63,10 @@ export function createAdminRouter(db: DatabaseClient): Router {
     const email = String(req.body?.email ?? '').trim().toLowerCase();
     const password = String(req.body?.password ?? '');
     const expected = getAdminCredentials();
+    if (!expected) {
+      res.status(503).json({ error: 'Admin authentication is not configured on this server.' });
+      return;
+    }
 
     if (!email || !password) {
       res.status(400).json({ error: 'Admin email and password are required.' });
@@ -84,22 +97,134 @@ export function createAdminRouter(db: DatabaseClient): Router {
 
   router.get('/overview', requireAdminMiddleware, async (_req, res) => {
     try {
-      const owners = await db.query<OwnerRecord>('SELECT * FROM owners ORDER BY created_at DESC');
-      const websites = await db.query<WebsiteRecord>('SELECT * FROM websites ORDER BY created_at DESC');
-      const configs = await db.query<ChatbotConfigRecord>('SELECT * FROM chatbot_configs');
-      const docs = await db.query<KnowledgeDocumentRecord>(
-        'SELECT id, website_id, title, source_type, source_ref, chunk_count, char_count, created_at FROM knowledge_documents ORDER BY created_at DESC',
-      );
-      const events = await db.query<SecurityEventRecord>(
-        'SELECT * FROM security_events ORDER BY created_at DESC LIMIT 200',
-      );
-      const convCounts = await db.query<{ website_id: string; count: number }>(
-        'SELECT website_id, COUNT(*) as count FROM conversations GROUP BY website_id',
-      );
+      // Fetch all core admin data in a single round-trip on Postgres (avoids multi-connection SSL storms)
+      let owners: OwnerRecord[] = [];
+      let websites: WebsiteRecord[] = [];
+      let configs: ChatbotConfigRecord[] = [];
+      let docs: KnowledgeDocumentRecord[] = [];
+      let events: SecurityEventRecord[] = [];
+      let convCounts: { website_id: string; count: number }[] = [];
+      let outboxRows: { id: string; website_id: string; recipient_email: string; subject: string; status: string; created_at: string }[] = [];
+
+      if (db.dialect === 'postgres') {
+        const bundle = await db.get<{
+          owners: OwnerRecord[];
+          websites: WebsiteRecord[];
+          configs: ChatbotConfigRecord[];
+          docs: KnowledgeDocumentRecord[];
+          events: SecurityEventRecord[];
+          conv_counts: { website_id: string; count: number }[];
+          outbox: { id: string; website_id: string; recipient_email: string; subject: string; status: string; created_at: string }[];
+          sb_users?: {
+            id: string;
+            full_name: string | null;
+            email: string | null;
+            contact_details: string | null;
+            email_confirmed_at: string | null;
+            created_at: string | null;
+          }[];
+        }>(
+          `SELECT
+            COALESCE((SELECT json_agg(t) FROM (SELECT * FROM owners ORDER BY created_at DESC) t), '[]'::json) AS owners,
+            COALESCE((SELECT json_agg(t) FROM (SELECT * FROM websites ORDER BY created_at DESC) t), '[]'::json) AS websites,
+            COALESCE((SELECT json_agg(t) FROM (
+              SELECT website_id, bot_name, welcome_message, brand_color, avatar_id,
+                     NULL::text AS custom_avatar_url,
+                     fallback_reply, ai_provider, model, temperature,
+                     security_strictness, flag_threshold, block_threshold,
+                     system_instructions, updated_at
+              FROM chatbot_configs
+            ) t), '[]'::json) AS configs,
+            COALESCE((SELECT json_agg(t) FROM (SELECT id, website_id, title, source_type, source_ref, chunk_count, char_count, created_at FROM knowledge_documents ORDER BY created_at DESC) t), '[]'::json) AS docs,
+            COALESCE((SELECT json_agg(t) FROM (SELECT * FROM security_events ORDER BY created_at DESC LIMIT 200) t), '[]'::json) AS events,
+            COALESCE((SELECT json_agg(t) FROM (SELECT website_id, COUNT(*)::int AS count FROM conversations GROUP BY website_id) t), '[]'::json) AS conv_counts,
+            COALESCE((SELECT json_agg(t) FROM (SELECT id, website_id, recipient_email, subject, status, created_at FROM email_outbox ORDER BY created_at DESC LIMIT 100) t), '[]'::json) AS outbox`,
+        );
+        owners = bundle?.owners ?? [];
+        websites = bundle?.websites ?? [];
+        configs = bundle?.configs ?? [];
+        docs = bundle?.docs ?? [];
+        events = bundle?.events ?? [];
+        convCounts = bundle?.conv_counts ?? [];
+        outboxRows = bundle?.outbox ?? [];
+      } else {
+        owners = await db.query<OwnerRecord>('SELECT * FROM owners ORDER BY created_at DESC');
+        websites = await db.query<WebsiteRecord>('SELECT * FROM websites ORDER BY created_at DESC');
+        configs = await db.query<ChatbotConfigRecord>('SELECT * FROM chatbot_configs');
+        docs = await db.query<KnowledgeDocumentRecord>(
+          'SELECT id, website_id, title, source_type, source_ref, chunk_count, char_count, created_at FROM knowledge_documents ORDER BY created_at DESC',
+        );
+        events = await db.query<SecurityEventRecord>('SELECT * FROM security_events ORDER BY created_at DESC LIMIT 200');
+        convCounts = await db.query<{ website_id: string; count: number }>(
+          'SELECT website_id, COUNT(*) as count FROM conversations GROUP BY website_id',
+        );
+        outboxRows = await db.query<{ id: string; website_id: string; recipient_email: string; subject: string; status: string; created_at: string }>(
+          'SELECT id, website_id, recipient_email, subject, status, created_at FROM email_outbox ORDER BY created_at DESC LIMIT 100',
+        );
+      }
+
+      // Also pull unlinked Supabase Auth signups (auth.users first for phone/OTP status, fallback to profiles)
+      let sbPendingUsers: {
+        id: string;
+        full_name: string | null;
+        email: string | null;
+        contact_details: string | null;
+        email_confirmed_at: string | null;
+        created_at: string | null;
+      }[] = [];
+      if (db.dialect === 'postgres') {
+        try {
+          sbPendingUsers = await db.query<{
+            id: string;
+            full_name: string | null;
+            email: string | null;
+            contact_details: string | null;
+            email_confirmed_at: string | null;
+            created_at: string | null;
+          }>(
+            `SELECT
+               id::text AS id,
+               email,
+               raw_user_meta_data->>'full_name' AS full_name,
+               raw_user_meta_data->>'contact_details' AS contact_details,
+               email_confirmed_at::text AS email_confirmed_at,
+               created_at::text AS created_at
+             FROM auth.users
+             ORDER BY created_at DESC
+             LIMIT 100`,
+          );
+        } catch {
+          try {
+            const profs = await db.query<{ id: string; full_name: string | null; email: string | null; created_at: string | null }>(
+              'SELECT id::text AS id, full_name, email, created_at::text AS created_at FROM profiles ORDER BY created_at DESC LIMIT 100',
+            );
+            sbPendingUsers = profs.map((p) => ({
+              ...p,
+              contact_details: null,
+              email_confirmed_at: null,
+            }));
+          } catch {
+            sbPendingUsers = [];
+          }
+        }
+      }
 
       const ownerMap = new Map(owners.map((o) => [o.id, o]));
+      const ownerEmails = new Set(owners.map((o) => o.email.toLowerCase()));
+      const sbProfiles = sbPendingUsers.filter((p) => p.email && !ownerEmails.has(p.email.toLowerCase()));
+      const websitesByOwner = new Set(websites.map((w) => w.owner_id));
       const configMap = new Map(configs.map((c) => [c.website_id, c]));
       const convCountMap = new Map(convCounts.map((c) => [c.website_id, Number(c.count)]));
+      const lastEmailByWebsite = new Map<string, { recipientEmail: string; status: string; createdAt: string }>();
+      for (const row of outboxRows) {
+        if (!lastEmailByWebsite.has(row.website_id)) {
+          lastEmailByWebsite.set(row.website_id, {
+            recipientEmail: row.recipient_email,
+            status: row.status,
+            createdAt: row.created_at,
+          });
+        }
+      }
 
       const docsByWebsite = new Map<string, KnowledgeDocumentRecord[]>();
       for (const d of docs) {
@@ -208,8 +333,33 @@ export function createAdminRouter(db: DatabaseClient): Router {
             threats,
           },
           conversationCount: convCountMap.get(site.id) ?? 0,
+          lastEmail: lastEmailByWebsite.get(site.id) ?? null,
         };
       });
+
+      // Include registered owners (and Supabase profiles) who haven't connected a website yet
+      const registeredAccounts = [
+        ...owners
+          .filter((o) => !websitesByOwner.has(o.id))
+          .map((o) => ({
+            id: o.id,
+            name: o.name,
+            email: o.email,
+            contactDetails: o.contact_details ?? null,
+            status: 'no_website' as const,
+            createdAt: o.created_at,
+            source: 'owner' as const,
+          })),
+        ...sbProfiles.map((p) => ({
+            id: p.id,
+            name: p.full_name || p.email!.split('@')[0],
+            email: p.email!,
+            contactDetails: p.contact_details ?? null,
+            status: (p.email_confirmed_at ? 'no_website' : 'awaiting_verification') as 'no_website' | 'awaiting_verification',
+            createdAt: p.created_at ?? new Date().toISOString(),
+            source: 'supabase_profile' as const,
+          })),
+      ];
 
       const websiteMap = new Map(websites.map((w) => [w.id, w]));
       const recentThreats = events
@@ -223,12 +373,13 @@ export function createAdminRouter(db: DatabaseClient): Router {
 
       res.json({
         totals: {
-          totalClients: owners.length,
+          totalClients: owners.length + sbProfiles.length,
           totalWebsites: websites.length,
           totalKnowledgeDocuments: docs.length,
           totalThreats: events.filter((e) => e.decision === 'flag' || e.decision === 'block').length,
         },
         clients,
+        registeredAccounts,
         recentThreats,
       });
     } catch (err) {
@@ -251,18 +402,9 @@ export function createAdminRouter(db: DatabaseClient): Router {
         return;
       }
 
-      const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? '';
-      const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() ?? '';
-      if (!resendApiKey || !fromEmail) {
-        res.status(503).json({
-          error:
-            'Real email delivery is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL (or deploy the Supabase send-embed-email Edge Function).',
-        });
-        return;
-      }
-
       const productionOrigin = (
         process.env.APP_URL?.trim() ||
+        process.env.VITE_PRODUCTION_APP_URL?.trim() ||
         String(req.body?.origin ?? '')
       ).replace(/\/$/, '');
 
@@ -271,20 +413,19 @@ export function createAdminRouter(db: DatabaseClient): Router {
         `<script\n  src="${productionOrigin}/widget.js"\n  data-widget-id="${website.widget_id}"\n  async\n></script>`;
 
       const subject =
-        String(req.body?.subject ?? '').trim() || `Your SecureBot Chatbot Integration Code for ${website.name}`;
+        String(req.body?.subject ?? '').trim() || `Your EmbedFlow Chatbot Integration Code for ${website.name}`;
       const messageText = String(req.body?.message ?? '').trim();
       if (!messageText || messageText.length < 5) {
         res.status(400).json({ error: 'Email message is required.' });
         return;
       }
 
-      const escapeHtml = (s: string) =>
-        s
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;');
+      const cleanedMessage = messageText
+        .replace(new RegExp(`^hello\\s+[^,\\n]+,?\\s*`, 'i'), '')
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/best regards,[\s\S]*$/i, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim() || `Your chatbot for ${website.name} (${website.url}) is ready for integration.`;
 
       const htmlBody = `<!doctype html>
 <html lang="en">
@@ -294,14 +435,15 @@ export function createAdminRouter(db: DatabaseClient): Router {
     <tr><td align="center">
       <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
         <tr><td style="background:#0f172a;padding:24px 28px;color:#ffffff;">
-          <strong style="font-size:18px;">SecureBot</strong>
+          <strong style="font-size:18px;">EmbedFlow</strong>
           <span style="display:block;font-size:12px;color:#94a3b8;margin-top:4px;">Website Chatbot Integration</span>
         </td></tr>
         <tr><td style="padding:28px;">
           <p style="margin:0 0 14px;font-size:15px;">Hello ${escapeHtml(owner?.name ?? 'Client')},</p>
-          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">${escapeHtml(messageText).replace(/\n/g, '<br />')}</p>
-          <pre style="margin:0 0 16px;padding:16px;background:#0f172a;color:#6ee7b7;border-radius:10px;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;word-break:break-all;"><code>${escapeHtml(embedSnippet)}</code></pre>
-          <p style="margin:0;font-size:13px;color:#475569;">Paste the script above right before the closing &lt;/body&gt; tag on ${escapeHtml(website.url)}.</p>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">${escapeHtml(cleanedMessage).replace(/\n/g, '<br />')}</p>
+          <pre style="margin:0 0 18px;padding:16px;background:#0f172a;color:#6ee7b7;border-radius:10px;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;word-break:break-all;"><code>${escapeHtml(embedSnippet)}</code></pre>
+          <p style="margin:0 0 18px;font-size:13px;color:#475569;">Paste the script above right before the closing &lt;/body&gt; tag on ${escapeHtml(website.url)}.</p>
+          <p style="margin:0;font-size:13px;color:#334155;">Best regards,<br />EmbedFlow Team</p>
         </td></tr>
       </table>
     </td></tr>
@@ -309,28 +451,12 @@ export function createAdminRouter(db: DatabaseClient): Router {
 </body>
 </html>`;
 
-      const resendRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [recipientEmail],
-          subject,
-          html: htmlBody,
-          text: `${messageText}\n\n${embedSnippet}`,
-        }),
+      const mailResult = await sendEmail({
+        to: recipientEmail,
+        subject,
+        html: htmlBody,
+        text: `Hello ${owner?.name ?? 'Client'},\n\n${cleanedMessage}\n\n${embedSnippet}\n\nPaste the script above right before the closing </body> tag on ${website.url}.\n\nBest regards,\nEmbedFlow Team`,
       });
-
-      const resendData = (await resendRes.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!resendRes.ok) {
-        res.status(resendRes.status).json({
-          error: typeof resendData.message === 'string' ? resendData.message : 'Resend rejected the email request.',
-        });
-        return;
-      }
 
       const now = new Date().toISOString();
       const id = generateId('mail');
@@ -343,14 +469,18 @@ export function createAdminRouter(db: DatabaseClient): Router {
 
       res.json({
         sent: true,
-        provider: 'resend',
-        providerId: resendData.id ?? id,
+        provider: mailResult.provider,
+        providerId: mailResult.providerId ?? id,
         recipientEmail,
         subject,
         embedSnippet,
         sentAt: now,
       });
     } catch (err) {
+      if (err instanceof EmailDeliveryError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to send embed email.' });
     }
   });

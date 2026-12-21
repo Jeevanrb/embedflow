@@ -5,12 +5,61 @@
 
 [build.environment]
   # These are intentionally public frontend values bundled by Vite (SUPABASE_URL shares the same public project URL).
-  # Private server secrets (RESEND_API_KEY, DATABASE_URL, SESSION_SECRET, ENCRYPTION_KEY) remain strictly scanned.
+  # Private server secrets (RESEND_API_KEY, SMTP_PASS, DATABASE_URL, SESSION_SECRET, ENCRYPTION_KEY) remain strictly scanned.
   SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY,VITE_PRODUCTION_APP_URL,SUPABASE_URL"
 
 [functions]
   node_bundler = "esbuild"
   external_node_modules = ["better-sqlite3"]
+
+# Defensive HTTP headers for all static & SPA routes
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/admin*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/auth*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+# Route sensitive file probes to API middleware so they return 404 instead of SPA 200 index.html
+[[redirects]]
+  from = "/.env*"
+  to = "/.netlify/functions/api"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/.git/*"
+  to = "/.netlify/functions/api"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/package.json"
+  to = "/.netlify/functions/api"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/package-lock.json"
+  to = "/.netlify/functions/api"
+  status = 404
+  force = true
 
 [[redirects]]
   from = "/api/*"
@@ -27,7 +76,7 @@
 [[redirects]]
   from = "/test-site"
   to = "/.netlify/functions/api"
-  status = 200
+  status = 404
   force = true
 
 [[redirects]]

@@ -126,5 +126,15 @@ export const SCHEMA_STATEMENTS: string[] = [
     created_at TEXT NOT NULL,
     FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
   )`,
+  `CREATE TABLE IF NOT EXISTS email_verification_codes (
+    email TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_details TEXT,
+    password_hash TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`,
   `UPDATE chatbot_configs SET ai_provider = 'knowledge_only', model = 'local-extractive-rag', encrypted_api_key = NULL, api_key_hint = NULL WHERE ai_provider != 'knowledge_only' OR model != 'local-extractive-rag' OR encrypted_api_key IS NOT NULL`,
 ];

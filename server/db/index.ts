@@ -25,7 +25,21 @@ export async function createDatabaseClient(options?: {
   const databaseUrl = options?.databaseUrl ?? process.env.DATABASE_URL?.trim();
 
   if (databaseUrl && (databaseUrl.startsWith('postgres://') || databaseUrl.startsWith('postgresql://'))) {
-    const pool = new Pool({ connectionString: databaseUrl });
+    const isLocalPg = /localhost|127\.0\.0\.1/i.test(databaseUrl);
+    const pool = new Pool({
+      connectionString: databaseUrl,
+      // Keep pool compact for Supabase Transaction Pooler (eu-west-1 cold SSL handshake ~4.5s, warm query ~200ms)
+      max: 3,
+      min: 1,
+      idleTimeoutMillis: 300_000,
+      connectionTimeoutMillis: 25_000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+      ssl: isLocalPg ? undefined : { rejectUnauthorized: false },
+    });
+    pool.on('error', (err) => {
+      console.error('[Postgres Pool Error]', err.message);
+    });
     for (const stmt of SCHEMA_STATEMENTS) {
       await pool.query(stmt);
     }

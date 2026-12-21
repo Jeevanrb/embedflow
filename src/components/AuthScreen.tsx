@@ -108,6 +108,7 @@ export function AuthScreen({
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Password recovery state
+  const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
@@ -152,36 +153,35 @@ export function AuthScreen({
     setError(null);
     setInfo(null);
     setLoading(true);
+    const trimmedEmail = email.trim().toLowerCase();
     try {
-      if (isSupabaseConfigured && supabase) {
-        const { data, error: sbError } = await supabase.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
-          password,
-        });
-        if (sbError) {
-          if (sbError.message.toLowerCase().includes('email not confirmed')) {
-            setView('verify-otp');
-            setInfo('Your email is not verified yet. Enter the 6-digit code sent to your inbox or resend a new code.');
-            return;
-          }
-          throw new Error(sbError.message);
-        }
-        if (!data.session?.access_token) {
-          throw new Error('Unable to establish an authenticated session.');
-        }
-        if (!data.user?.email_confirmed_at) {
-          setView('verify-otp');
-          setInfo('Please verify your email address with the 6-digit OTP before continuing.');
-          return;
-        }
-        await exchangeAndEnter(data.session.access_token);
-      } else {
-        const res = await api.login({ email, password });
+      // 1) Try native EmbedFlow backend authentication first (all OTP-verified accounts live here)
+      try {
+        const res = await api.login({ email: trimmedEmail, password });
         setAuthToken(res.token);
         onAuthenticated({
           owner: res.owner,
           managedGeminiAvailable: res.managedGeminiAvailable,
         });
+        return;
+      } catch (backendErr) {
+        // 2) Fall back to Supabase Auth for legacy Supabase-created accounts
+        if (isSupabaseConfigured && supabase) {
+          const { data, error: sbError } = await supabase.auth.signInWithPassword({
+            email: trimmedEmail,
+            password,
+          });
+          if (!sbError && data.session?.access_token) {
+            if (!data.user?.email_confirmed_at) {
+              setView('verify-otp');
+              setInfo('Please verify your email address with the 6-digit OTP before continuing.');
+              return;
+            }
+            await exchangeAndEnter(data.session.access_token);
+            return;
+          }
+        }
+        throw backendErr;
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed.');
@@ -196,6 +196,16 @@ export function AuthScreen({
     setInfo(null);
 
     const trimmedEmail = email.trim().toLowerCase();
+    const trimmedName = name.trim();
+    const trimmedPhoneDigits = contactDetails.replace(/\D/g, '');
+    if (trimmedName.length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (trimmedPhoneDigits.length < 6) {
+      setError('Please enter a valid mobile number.');
+      return;
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError('Please enter a valid email address.');
       return;
@@ -211,47 +221,18 @@ export function AuthScreen({
 
     setLoading(true);
     try {
-      if (isSupabaseConfigured && supabase) {
-        const redirectBase =
-          typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
-            ? window.location.origin
-            : 'https://embedflow-studio.netlify.app';
-        const formattedContact = formatContactDetails();
-        const { data, error: sbError } = await supabase.auth.signUp({
-          email: trimmedEmail,
-          password,
-          options: {
-            emailRedirectTo: redirectBase,
-            data: {
-              full_name: name.trim(),
-              contact_details: formattedContact,
-            },
-          },
-        });
-        if (sbError) {
-          throw new Error(sbError.message);
-        }
-        // Supabase returns user with empty identities if already registered and confirmed
-        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          throw new Error('An account with this email already exists. Please sign in.');
-        }
-        if (data.session?.access_token && data.user?.email_confirmed_at) {
-          await exchangeAndEnter(data.session.access_token, formattedContact);
-          return;
-        }
-        setOtpDigits(['', '', '', '', '', '']);
-        setResendCooldown(60);
-        setView('verify-otp');
-        setInfo(`We sent a 6-digit verification code to ${trimmedEmail}.`);
-        window.setTimeout(() => otpRefs.current[0]?.focus(), 60);
-      } else {
-        const res = await api.register({ name, email: trimmedEmail, contactDetails: formatContactDetails(), password });
-        setAuthToken(res.token);
-        onAuthenticated({
-          owner: res.owner,
-          managedGeminiAvailable: res.managedGeminiAvailable,
-        });
-      }
+      const formattedContact = formatContactDetails();
+      await api.requestOtp({
+        name: name.trim(),
+        email: trimmedEmail,
+        contactDetails: formattedContact,
+        password,
+      });
+      setOtpDigits(['', '', '', '', '', '']);
+      setResendCooldown(60);
+      setView('verify-otp');
+      setInfo(`We sent a 6-digit verification code to ${trimmedEmail}. Enter it below to activate your account.`);
+      window.setTimeout(() => otpRefs.current[0]?.focus(), 60);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed.');
     } finally {
@@ -306,7 +287,6 @@ export function AuthScreen({
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
     const token = otpDigits.join('');
     if (token.length !== 6) {
       setError('Please enter all 6 digits of the verification code.');
@@ -316,18 +296,15 @@ export function AuthScreen({
     setInfo(null);
     setLoading(true);
     try {
-      const { data, error: sbError } = await supabase.auth.verifyOtp({
+      const res = await api.verifyOtp({
         email: email.trim().toLowerCase(),
-        token,
-        type: 'signup',
+        code: token,
       });
-      if (sbError) {
-        throw new Error(sbError.message);
-      }
-      if (!data.session?.access_token) {
-        throw new Error('Verification succeeded, but no active session was returned. Please sign in.');
-      }
-      await exchangeAndEnter(data.session.access_token, formatContactDetails());
+      setAuthToken(res.token);
+      onAuthenticated({
+        owner: res.owner,
+        managedGeminiAvailable: res.managedGeminiAvailable,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid or expired verification code.');
     } finally {
@@ -336,18 +313,15 @@ export function AuthScreen({
   };
 
   const handleResendOtp = async () => {
-    if (!supabase || resendCooldown > 0) return;
+    if (resendCooldown > 0) return;
     setError(null);
     setInfo(null);
     setLoading(true);
     try {
-      const { error: sbError } = await supabase.auth.resend({
-        type: 'signup',
-        email: email.trim().toLowerCase(),
-      });
-      if (sbError) throw new Error(sbError.message);
+      const trimmedEmail = email.trim().toLowerCase();
+      await api.resendOtp({ email: trimmedEmail });
       setResendCooldown(60);
-      setInfo(`A new 6-digit verification code was sent to ${email.trim().toLowerCase()}.`);
+      setInfo(`A new 6-digit verification code was sent to ${trimmedEmail}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to resend verification code.');
     } finally {
@@ -357,26 +331,18 @@ export function AuthScreen({
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) {
-      setError('Password recovery requires Supabase configuration.');
-      return;
-    }
     setError(null);
     setInfo(null);
     setLoading(true);
     try {
-      const redirectBase =
-        typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
-          ? window.location.origin
-          : 'https://embedflow-studio.netlify.app';
-      const { error: sbError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo: redirectBase,
-      });
-      if (sbError) throw new Error(sbError.message);
-      // Never disclose whether an email address exists
-      setInfo('If an account exists for that email address, a password recovery link has been sent.');
-    } catch {
-      setInfo('If an account exists for that email address, a password recovery link has been sent.');
+      await api.forgotPassword({ email: email.trim().toLowerCase() });
+      setResetCode('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setView('reset-password');
+      setInfo('If an account exists for that email address, a 6-digit password reset code has been sent.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send password reset code.');
     } finally {
       setLoading(false);
     }
@@ -384,7 +350,6 @@ export function AuthScreen({
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
     setError(null);
     setInfo(null);
     if (newPassword.length < 8) {
@@ -397,15 +362,25 @@ export function AuthScreen({
     }
     setLoading(true);
     try {
-      const { error: sbError } = await supabase.auth.updateUser({ password: newPassword });
-      if (sbError) throw new Error(sbError.message);
+      if (recoveryMode && supabase) {
+        const { error: sbError } = await supabase.auth.updateUser({ password: newPassword });
+        if (sbError) throw new Error(sbError.message);
+        onRecoveryComplete?.();
+      } else {
+        await api.resetPassword({
+          email: email.trim().toLowerCase(),
+          code: resetCode,
+          newPassword,
+        });
+      }
       setInfo('Your password has been updated. You can now sign in.');
       setNewPassword('');
       setConfirmNewPassword('');
-      onRecoveryComplete?.();
+      setResetCode('');
+      setPassword('');
       setView('login');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update password. Your recovery link may have expired.');
+      setError(err instanceof Error ? err.message : 'Unable to update password. Your reset code may have expired.');
     } finally {
       setLoading(false);
     }
@@ -631,23 +606,22 @@ export function AuthScreen({
                   </button>
                 </form>
 
-                <div className="mt-5 pt-4 border-t border-[#a28089]/20 flex items-center justify-between gap-2 text-xs text-[#525866]">
-                  <span>
-                    Default: <code className="font-mono text-[#161925]">admin@securebot.local</code> /{' '}
-                    <code className="font-mono text-[#161925]">Admin@123456</code>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminEmail('admin@securebot.local');
-                      setAdminPassword('Admin@123456');
-                      setError(null);
-                    }}
-                    className="text-[#0891b2] hover:text-[#161925] hover:underline font-semibold whitespace-nowrap cursor-pointer"
-                  >
-                    Auto-fill
-                  </button>
-                </div>
+                {import.meta.env.DEV && (
+                  <div className="mt-5 pt-4 border-t border-[#a28089]/20 flex items-center justify-between gap-2 text-xs text-[#525866]">
+                    <span>Local Dev Admin Access</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminEmail('admin@securebot.local');
+                        setAdminPassword('Admin@123456');
+                        setError(null);
+                      }}
+                      className="text-[#0891b2] hover:text-[#161925] hover:underline font-semibold whitespace-nowrap cursor-pointer"
+                    >
+                      Auto-fill
+                    </button>
+                  </div>
+                )}
               </div>
             ) : view === 'verify-otp' ? (
               <div>
@@ -805,6 +779,24 @@ export function AuthScreen({
                 )}
 
                 <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
+                  {!recoveryMode && (
+                    <div>
+                      <label htmlFor="reset-otp-code" className="block text-xs font-semibold text-[#161925] mb-1.5">
+                        6-Digit Verification Code
+                      </label>
+                      <input
+                        id="reset-otp-code"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        value={resetCode}
+                        onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="123456"
+                        className="w-full h-11 px-3.5 rounded-xl bg-white/80 border border-[#a28089]/30 text-sm font-mono tracking-[0.25em] text-[#161925] placeholder-[#525866]/60 transition-all focus:outline-none focus:bg-white focus:border-[#51e2f5] focus:ring-2 focus:ring-[#51e2f5]/25"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label htmlFor="new-password" className="block text-xs font-semibold text-[#161925] mb-1.5">
                       New Password
@@ -914,6 +906,8 @@ export function AuthScreen({
                           <input
                             id="auth-contact"
                             type="tel"
+                            required
+                            minLength={6}
                             value={contactDetails}
                             onChange={(e) => setContactDetails(e.target.value)}
                             placeholder="98765 43210"
