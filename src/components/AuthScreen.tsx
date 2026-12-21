@@ -574,7 +574,7 @@ export function AuthScreen({
                       required
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@securebot.local"
+                      placeholder="admin@company.com"
                       className="w-full h-11 px-3.5 rounded-xl bg-white/80 border border-[#a28089]/30 text-sm text-[#161925] placeholder-[#525866]/60 transition-all focus:outline-none focus:bg-white focus:border-[#51e2f5] focus:ring-2 focus:ring-[#51e2f5]/25"
                     />
                   </div>
