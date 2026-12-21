@@ -605,23 +605,6 @@ export function AuthScreen({
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </form>
-
-                {import.meta.env.DEV && (
-                  <div className="mt-5 pt-4 border-t border-[#a28089]/20 flex items-center justify-between gap-2 text-xs text-[#525866]">
-                    <span>Local Dev Admin Access</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAdminEmail('admin@securebot.local');
-                        setAdminPassword('Admin@123456');
-                        setError(null);
-                      }}
-                      className="text-[#0891b2] hover:text-[#161925] hover:underline font-semibold whitespace-nowrap cursor-pointer"
-                    >
-                      Auto-fill
-                    </button>
-                  </div>
-                )}
               </div>
             ) : view === 'verify-otp' ? (
               <div>

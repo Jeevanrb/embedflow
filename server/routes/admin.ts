@@ -18,13 +18,7 @@ function getAdminCredentials(): { email: string; password: string } | null {
   if (email && password) {
     return { email, password };
   }
-  if (process.env.NODE_ENV === 'production') {
-    return null;
-  }
-  return {
-    email: email || 'admin@securebot.local',
-    password: password || 'Admin@123456',
-  };
+  return null;
 }
 
 function safeTimingEqual(a: string, b: string): boolean {

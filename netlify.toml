@@ -6,7 +6,7 @@
 [build.environment]
   # These are intentionally public frontend values bundled by Vite (SUPABASE_URL shares the same public project URL).
   # Private server secrets (RESEND_API_KEY, SMTP_PASS, DATABASE_URL, SESSION_SECRET, ENCRYPTION_KEY) remain strictly scanned.
-  SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY,VITE_PRODUCTION_APP_URL,SUPABASE_URL"
+  SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY,VITE_PRODUCTION_APP_URL,SUPABASE_URL,APP_URL"
 
 [functions]
   node_bundler = "esbuild"
