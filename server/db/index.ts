@@ -40,15 +40,32 @@ export async function createDatabaseClient(options?: {
     pool.on('error', (err) => {
       console.error('[Postgres Pool Error]', err.message);
     });
-    for (const stmt of SCHEMA_STATEMENTS) {
-      await pool.query(stmt);
+    // Fast-path schema check: skip 23 sequential DDL round-trips when Postgres schema is already initialized
+    let schemaReady = false;
+    try {
+      const check = await pool.query<{ ready: string | null; cols: boolean }>(
+        `SELECT to_regclass('public.email_verification_codes')::text AS ready,
+                EXISTS (
+                  SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'chatbot_configs' AND column_name = 'fallback_reply'
+                ) AS cols`,
+      );
+      schemaReady = Boolean(check.rows[0]?.ready && check.rows[0]?.cols);
+    } catch {
+      schemaReady = false;
     }
-    await pool.query(`ALTER TABLE owners ADD COLUMN IF NOT EXISTS contact_details TEXT`);
-    await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS access_permission_granted INTEGER NOT NULL DEFAULT 1`);
-    await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS permission_granted_at TEXT`);
-    await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS avatar_id TEXT NOT NULL DEFAULT 'astra-orb'`);
-    await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS custom_avatar_url TEXT`);
-    await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS fallback_reply TEXT`);
+
+    if (!schemaReady) {
+      for (const stmt of SCHEMA_STATEMENTS) {
+        await pool.query(stmt);
+      }
+      await pool.query(`ALTER TABLE owners ADD COLUMN IF NOT EXISTS contact_details TEXT`);
+      await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS access_permission_granted INTEGER NOT NULL DEFAULT 1`);
+      await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS permission_granted_at TEXT`);
+      await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS avatar_id TEXT NOT NULL DEFAULT 'astra-orb'`);
+      await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS custom_avatar_url TEXT`);
+      await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS fallback_reply TEXT`);
+    }
     return {
       dialect: 'postgres',
       async query<T>(sql: string, params: SqlParam[] = []): Promise<T[]> {

@@ -26,9 +26,9 @@ const loadOverviewTab = () =>
 const loadWebsitesTab = () =>
   import('./components/WebsitesTab').then((m) => ({ default: m.WebsitesTab }));
 
-const EmbedFlow3DScene = lazy(() =>
-  import('./components/EmbedFlow3DScene').then((m) => ({ default: m.EmbedFlow3DScene })),
-);
+const loadEmbedFlow3DScene = () =>
+  import('./components/EmbedFlow3DScene').then((m) => ({ default: m.EmbedFlow3DScene }));
+const EmbedFlow3DScene = lazy(loadEmbedFlow3DScene);
 const AdminOverviewTab = lazy(loadAdminOverviewTab);
 const AdminWidgetTab = lazy(loadAdminWidgetTab);
 const ConfigTab = lazy(loadConfigTab);
@@ -110,6 +110,24 @@ export default function App() {
     } finally {
       setLoadingOverview(false);
     }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    // Eagerly warm all UI chunks + hero backdrop/model after first paint so every transition & tab switch is instant
+    const timer = window.setTimeout(() => {
+      void Promise.all([
+        loadEmbedFlow3DScene(),
+        loadOverviewTab(),
+        loadWebsitesTab(),
+        loadKnowledgeTab(),
+        loadConfigTab(),
+        loadConversationsTab(),
+        loadAdminOverviewTab(),
+        loadAdminWidgetTab(),
+      ]).catch(() => {});
+    }, 120);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
