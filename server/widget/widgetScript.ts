@@ -54,7 +54,7 @@ export function buildWidgetScript(): string {
     return [
       ':host { all: initial; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }',
       '*, *::before, *::after { box-sizing: border-box; }',
-      '.sb-root { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; }',
+      '.sb-root { position: fixed; right: 20px; bottom: 72px; z-index: 2147483647; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; }',
       '.sb-root.sb-embedded { position: relative; right: auto; bottom: auto; z-index: 1; width: 100%; display: flex; justify-content: flex-end; }',
       '.sb-launcher { display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 18px 0 8px; border: 1px solid rgba(255,255,255,0.22); border-radius: 9999px; background: ' + brandColor + '; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28); transition: transform 180ms ease, box-shadow 180ms ease; }',
       '.sb-launcher:hover { transform: translateY(-2px); box-shadow: 0 18px 36px rgba(15, 23, 42, 0.34); }',
@@ -348,7 +348,7 @@ export function buildWidgetScript(): string {
           state.configLoaded = true;
           titleEl.textContent = state.botName;
           launcherLabel.textContent = state.botName;
-          if (state.customAvatarUrl && /^(data:image\/|https?:\/\/|\/)/.test(state.customAvatarUrl)) {
+          if (state.customAvatarUrl && (state.customAvatarUrl.indexOf('data:image/') === 0 || state.customAvatarUrl.indexOf('https://') === 0 || state.customAvatarUrl.indexOf('http://') === 0 || state.customAvatarUrl.indexOf('/') === 0)) {
             launcherAvatar.innerHTML = '';
             headerAvatar.innerHTML = '';
             var img1 = document.createElement('img');
