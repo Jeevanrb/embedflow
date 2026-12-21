@@ -173,6 +173,31 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
     res.status(204).end();
   });
 
+  // Public binary avatar endpoint so large custom logos load fast & cacheable without bloating JSON config
+  router.get('/api/widget/avatar/:widgetId', async (req, res) => {
+    const widgetId = String(req.params.widgetId ?? '').trim();
+    const website = await db.get<WebsiteRecord>('SELECT id FROM websites WHERE widget_id = ?', [widgetId]);
+    if (!website) {
+      res.status(404).end();
+      return;
+    }
+    const config = await db.get<{ custom_avatar_url: string | null }>(
+      'SELECT custom_avatar_url FROM chatbot_configs WHERE website_id = ?',
+      [website.id],
+    );
+    const dataUrl = config?.custom_avatar_url ?? '';
+    const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+    if (!match) {
+      res.status(404).end();
+      return;
+    }
+    const buf = Buffer.from(match[2], 'base64');
+    res.setHeader('Content-Type', match[1]);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.send(buf);
+  });
+
   // Public widget config endpoint (never returns secrets or API keys)
   router.get('/api/widget/config/:widgetId', async (req, res) => {
     const widgetId = String(req.params.widgetId ?? '').trim();
@@ -187,9 +212,12 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
     }
 
     const config = await db.get<ChatbotConfigRecord>(
-      'SELECT * FROM chatbot_configs WHERE website_id = ?',
+      'SELECT website_id, bot_name, welcome_message, brand_color, avatar_id, (custom_avatar_url IS NOT NULL AND custom_avatar_url != \'\') AS custom_avatar_url FROM chatbot_configs WHERE website_id = ?',
       [website.id],
     );
+
+    const hasCustomAvatar = Boolean(config?.custom_avatar_url);
+    const hostOrigin = getRequestOrigin(req);
 
     res.json({
       widgetId: website.widget_id,
@@ -198,7 +226,7 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       welcomeMessage: config?.welcome_message ?? 'Hello! How can I help you today?',
       brandColor: config?.brand_color ?? '#2563EB',
       avatarId: config?.avatar_id ?? 'astra-orb',
-      customAvatarUrl: config?.custom_avatar_url ?? null,
+      customAvatarUrl: hasCustomAvatar ? `${hostOrigin}/api/widget/avatar/${encodeURIComponent(website.widget_id)}` : null,
     });
   });
 

@@ -348,7 +348,7 @@ export function buildWidgetScript(): string {
           state.configLoaded = true;
           titleEl.textContent = state.botName;
           launcherLabel.textContent = state.botName;
-          if (state.customAvatarUrl && /^data:image\//.test(state.customAvatarUrl)) {
+          if (state.customAvatarUrl && /^(data:image\/|https?:\/\/|\/)/.test(state.customAvatarUrl)) {
             launcherAvatar.innerHTML = '';
             headerAvatar.innerHTML = '';
             var img1 = document.createElement('img');

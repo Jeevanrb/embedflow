@@ -5,9 +5,9 @@ export function getProductionWidgetOrigin(): { origin: string; isLocalhost: bool
   const browserOrigin =
     typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '';
   const isBrowserLocal = /localhost|127\.0\.0\.1/i.test(browserOrigin);
-  if (browserOrigin && isBrowserLocal) {
-    // When running locally, point snippets to the active localhost server so local testing works immediately
-    return { origin: browserOrigin, isLocalhost: true };
+  if (browserOrigin) {
+    // Always use the active host origin in the browser so snippets match the live deployed server
+    return { origin: browserOrigin, isLocalhost: isBrowserLocal };
   }
   const configured = (import.meta.env.VITE_PRODUCTION_APP_URL as string | undefined)?.trim().replace(/\/$/, '');
   if (configured) {
@@ -17,8 +17,8 @@ export function getProductionWidgetOrigin(): { origin: string; isLocalhost: bool
     };
   }
   return {
-    origin: browserOrigin || 'https://YOUR-PRODUCTION-DOMAIN',
-    isLocalhost: isBrowserLocal,
+    origin: 'https://YOUR-PRODUCTION-DOMAIN',
+    isLocalhost: false,
   };
 }
 
