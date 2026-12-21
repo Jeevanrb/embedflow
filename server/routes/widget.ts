@@ -4,6 +4,7 @@ import { generateId } from '../crypto';
 import type { DatabaseClient } from '../db';
 import { createRateLimiter } from '../middleware/rateLimit';
 import { retrieveTenantChunks } from '../rag/retriever';
+import { retrieveStructuredFactsForQuery } from '../rag/ukie';
 import { evaluatePromptSecurity } from '../security/engine';
 import type { ChatbotConfigRecord, WebsiteRecord } from '../types';
 import { buildWidgetScript } from '../widget/widgetScript';
@@ -185,15 +186,17 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       'SELECT custom_avatar_url FROM chatbot_configs WHERE website_id = ?',
       [website.id],
     );
-    const dataUrl = config?.custom_avatar_url ?? '';
-    const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+    const dataUrl = (config?.custom_avatar_url ?? '').trim();
+    const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
     if (!match) {
       res.status(404).end();
       return;
     }
-    const buf = Buffer.from(match[2], 'base64');
+    const buf = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
     res.setHeader('Content-Type', match[1]);
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Content-Length', String(buf.length));
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.send(buf);
   });
@@ -212,12 +215,19 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
     }
 
     const config = await db.get<ChatbotConfigRecord>(
-      'SELECT website_id, bot_name, welcome_message, brand_color, avatar_id, (custom_avatar_url IS NOT NULL AND custom_avatar_url != \'\') AS custom_avatar_url FROM chatbot_configs WHERE website_id = ?',
+      'SELECT website_id, bot_name, welcome_message, brand_color, avatar_id, custom_avatar_url, updated_at FROM chatbot_configs WHERE website_id = ?',
       [website.id],
     );
 
-    const hasCustomAvatar = Boolean(config?.custom_avatar_url);
+    const rawCustomAvatar = (config?.custom_avatar_url ?? '').trim();
+    const hasCustomAvatar = Boolean(rawCustomAvatar);
     const hostOrigin = getRequestOrigin(req);
+    const avatarVersion = encodeURIComponent(config?.updated_at ?? String(Date.now()));
+    const resolvedCustomAvatarUrl = !hasCustomAvatar
+      ? null
+      : rawCustomAvatar.length <= 48_000
+        ? rawCustomAvatar
+        : `${hostOrigin}/api/widget/avatar/${encodeURIComponent(website.widget_id)}?v=${avatarVersion}`;
 
     res.json({
       widgetId: website.widget_id,
@@ -226,7 +236,7 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       welcomeMessage: config?.welcome_message ?? 'Hello! How can I help you today?',
       brandColor: config?.brand_color ?? '#2563EB',
       avatarId: config?.avatar_id ?? 'astra-orb',
-      customAvatarUrl: hasCustomAvatar ? `${hostOrigin}/api/widget/avatar/${encodeURIComponent(website.widget_id)}` : null,
+      customAvatarUrl: resolvedCustomAvatarUrl,
     });
   });
 
@@ -315,8 +325,27 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       if (securityEval.decision === 'block') {
         replyText = config.fallback_reply?.trim() || DEFAULT_FALLBACK_MESSAGE;
       } else {
-        // 2. Strict Tenant-Isolated Knowledge Retrieval
-        const chunks = await retrieveTenantChunks(db, website.id, rawMessage, 4);
+        // 2. Strict Tenant-Isolated Hybrid Retrieval (Chunks + Structured UKIE Facts)
+        const [chunks, structuredFacts] = await Promise.all([
+          retrieveTenantChunks(db, website.id, rawMessage, 4),
+          retrieveStructuredFactsForQuery(db, website.id, rawMessage, 2),
+        ]);
+
+        const mergedChunks = [...chunks];
+        for (const sf of structuredFacts) {
+          if (!mergedChunks.some((c) => c.content.includes(sf.content.slice(0, 48)))) {
+            mergedChunks.push({
+              chunkId: 'ukie_fact',
+              documentId: 'ukie_fact',
+              documentTitle: sf.sourceTitle,
+              content: sf.content,
+              score: sf.score,
+              semanticScore: sf.score,
+              lexicalScore: sf.score,
+              strippedInjectionLines: 0,
+            });
+          }
+        }
 
         // Fetch short recent history scoped strictly to this conversation & website
         const recentHistory = await db.query<{ role: 'user' | 'assistant'; content: string }>(
@@ -327,11 +356,11 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
         );
         recentHistory.reverse();
 
-        // 3. Context Preparation -> AI Provider -> Output Validation
+        // 3. Context Preparation -> local-extractive-rag -> Output Validation
         const generated = await generateGroundedResponse({
           config,
           question: rawMessage,
-          chunks,
+          chunks: mergedChunks,
           history: recentHistory.slice(0, -1),
         });
 

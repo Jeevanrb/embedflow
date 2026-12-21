@@ -44,7 +44,7 @@ export async function createDatabaseClient(options?: {
     let schemaReady = false;
     try {
       const check = await pool.query<{ ready: string | null; cols: boolean }>(
-        `SELECT to_regclass('public.email_verification_codes')::text AS ready,
+        `SELECT to_regclass('public.knowledge_graphs')::text AS ready,
                 EXISTS (
                   SELECT 1 FROM information_schema.columns
                   WHERE table_schema = 'public' AND table_name = 'chatbot_configs' AND column_name = 'fallback_reply'

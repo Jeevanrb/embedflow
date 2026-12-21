@@ -12,7 +12,9 @@ async function getHandler() {
     });
     await seedDemoWorkspaceIfEmpty(db);
     const app = createSecureBotApp(db);
-    cachedHandler = serverless(app);
+    cachedHandler = serverless(app, {
+      binary: ['image/*', 'application/pdf', 'application/zip', 'application/octet-stream'],
+    });
   }
   return cachedHandler;
 }

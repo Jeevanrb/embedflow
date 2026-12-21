@@ -251,11 +251,122 @@ export const api = {
       body: fd,
     });
   },
+  uploadKnowledgeFileAsync(websiteId: string, file: File, title?: string) {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (title) fd.append('title', title);
+    return apiFetch<{ job: { id: string; status: string; stage: string; progressPct: number; reused?: boolean } }>(
+      `/api/websites/${websiteId}/knowledge/upload-async`,
+      {
+        method: 'POST',
+        body: fd,
+      },
+    );
+  },
   crawlKnowledgeUrl(websiteId: string, url: string) {
     return apiFetch<{ document: KnowledgeDoc }>(`/api/websites/${websiteId}/knowledge/crawl`, {
       method: 'POST',
       body: JSON.stringify({ url }),
     });
+  },
+  crawlKnowledgeSite(websiteId: string, url: string, maxPages = 20, maxDepth = 3) {
+    return apiFetch<{ job: { id: string; status: string; stage: string; progressPct: number; reused?: boolean } }>(
+      `/api/websites/${websiteId}/knowledge/crawl-site`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ url, maxPages, maxDepth }),
+      },
+    );
+  },
+  getKnowledgeJob(websiteId: string, jobId: string) {
+    return apiFetch<{
+      job: {
+        id: string;
+        status: string;
+        stage: string;
+        progress_pct: number;
+        pages_discovered: number;
+        pages_processed: number;
+        entities_count: number;
+        facts_count: number;
+        conflicts_count: number;
+        warnings_json: string;
+        warnings?: string[];
+        report?: {
+          totalPagesDiscovered: number;
+          pagesProcessed: number;
+          pagesSkipped: Array<{ url: string; reason: string }>;
+          jsRenderedPages: number;
+          staticFallbackPages: number;
+          pdfPagesProcessed: number;
+          ocrPagesProcessed: number;
+          ocrConfidenceAvg: number | null;
+          failedPages: Array<{ url: string; error: string }>;
+          limitsReached: string[];
+        } | null;
+        error_message: string | null;
+      };
+    }>(`/api/websites/${websiteId}/knowledge/jobs/${jobId}`);
+  },
+  cancelKnowledgeJob(websiteId: string, jobId: string) {
+    return apiFetch<{ ok: boolean; id: string; status: string }>(
+      `/api/websites/${websiteId}/knowledge/jobs/${jobId}/cancel`,
+      { method: 'POST' },
+    );
+  },
+  getKnowledgeIntelligence(websiteId: string) {
+    return apiFetch<{
+      version: number;
+      schemaVersion: string;
+      metadata: {
+        source_count: number;
+        entity_count: number;
+        fact_count: number;
+        relationship_count: number;
+        conflict_count: number;
+      };
+      topics: string[];
+      entities: { id: string; canonical_name: string; entity_type: string; confidence: number }[];
+      conflicts: {
+        id: string;
+        entity_name: string;
+        attribute_name: string;
+        value_a: string;
+        value_b: string;
+        source_a_ref: string;
+        source_b_ref: string;
+        status: string;
+      }[];
+      coverage: {
+        totalQuestions: number;
+        answeredWithEvidence: number;
+        coveragePct: number;
+      } | null;
+      jobs?: {
+        id: string;
+        jobType: string;
+        targetRef: string;
+        status: string;
+        stage: string;
+        progressPct: number;
+        pagesDiscovered: number;
+        pagesProcessed: number;
+        warnings: string[];
+        report?: {
+          totalPagesDiscovered: number;
+          pagesProcessed: number;
+          pagesSkipped: Array<{ url: string; reason: string }>;
+          jsRenderedPages: number;
+          staticFallbackPages: number;
+          pdfPagesProcessed: number;
+          ocrPagesProcessed: number;
+          ocrConfidenceAvg: number | null;
+          failedPages: Array<{ url: string; error: string }>;
+          limitsReached: string[];
+        } | null;
+        errorMessage: string | null;
+      }[];
+    }>(`/api/websites/${websiteId}/knowledge/intelligence`);
   },
   searchKnowledge(websiteId: string, query: string) {
     return apiFetch<{ results: RetrievedSearchChunk[] }>(`/api/websites/${websiteId}/knowledge/search`, {

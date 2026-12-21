@@ -6,10 +6,12 @@ import { createServer as createViteServer } from 'vite';
 import { createSecureBotApp } from './server/app';
 import { createDatabaseClient } from './server/db';
 import { seedDemoWorkspaceIfEmpty } from './server/db/seed';
+import { recoverStaleJobs } from './server/rag/jobRunner';
 
 async function startServer() {
   const db = await createDatabaseClient();
   await seedDemoWorkspaceIfEmpty(db);
+  await recoverStaleJobs(db);
 
   const app = createSecureBotApp(db);
   const port = Number(process.env.PORT) || 3000;

@@ -22,3 +22,4 @@ supabase/.temp/
 
 # Local Netlify folder
 .netlify
+*.traineddata

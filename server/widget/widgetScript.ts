@@ -349,14 +349,17 @@ export function buildWidgetScript(): string {
           titleEl.textContent = state.botName;
           launcherLabel.textContent = state.botName;
           if (state.customAvatarUrl && (state.customAvatarUrl.indexOf('data:image/') === 0 || state.customAvatarUrl.indexOf('https://') === 0 || state.customAvatarUrl.indexOf('http://') === 0 || state.customAvatarUrl.indexOf('/') === 0)) {
+            var fallbackSvg = getAvatarSvg(state.avatarId);
             launcherAvatar.innerHTML = '';
             headerAvatar.innerHTML = '';
             var img1 = document.createElement('img');
             img1.src = state.customAvatarUrl;
             img1.alt = state.botName;
+            img1.onerror = function () { launcherAvatar.innerHTML = fallbackSvg; };
             var img2 = document.createElement('img');
             img2.src = state.customAvatarUrl;
             img2.alt = state.botName;
+            img2.onerror = function () { headerAvatar.innerHTML = fallbackSvg; };
             launcherAvatar.appendChild(img1);
             headerAvatar.appendChild(img2);
           } else {
