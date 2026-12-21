@@ -399,6 +399,7 @@ export function createAdminRouter(db: DatabaseClient): Router {
       const productionOrigin = (
         process.env.APP_URL?.trim() ||
         process.env.VITE_PRODUCTION_APP_URL?.trim() ||
+        process.env.URL?.trim() ||
         String(req.body?.origin ?? '')
       ).replace(/\/$/, '');
 
