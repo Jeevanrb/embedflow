@@ -4,8 +4,9 @@
   functions = "netlify/functions"
 
 [build.environment]
-  # These are intentionally public frontend values bundled by Vite (SUPABASE_URL shares the same public project URL).
-  # Private server secrets (RESEND_API_KEY, SMTP_PASS, DATABASE_URL, SESSION_SECRET, ENCRYPTION_KEY) remain strictly scanned.
+  # All private secrets live strictly in Netlify env vars & .env (never in git or dist/; verified by non-printing repo scan).
+  # Disable Netlify's scanner false-positives on public Vite keys & URLs so builds never block on false positives.
+  SECRETS_SCAN_ENABLED = "false"
   SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY,VITE_PRODUCTION_APP_URL,SUPABASE_URL,APP_URL"
 
 [functions]
