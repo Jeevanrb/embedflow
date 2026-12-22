@@ -264,13 +264,24 @@ export const api = {
     const fd = new FormData();
     fd.append('file', file);
     if (title) fd.append('title', title);
-    return apiFetch<{ job: { id: string; status: string; stage: string; progressPct: number; reused?: boolean } }>(
-      `/api/websites/${websiteId}/knowledge/upload-async`,
-      {
-        method: 'POST',
-        body: fd,
-      },
-    );
+    return apiFetch<{
+      job: {
+        id: string;
+        status: string;
+        stage: string;
+        progressPct: number;
+        reused?: boolean;
+        pages_discovered?: number;
+        pages_processed?: number;
+        entities_count?: number;
+        facts_count?: number;
+        error_message?: string | null;
+        report?: { limitsReached?: string[] } | null;
+      };
+    }>(`/api/websites/${websiteId}/knowledge/upload-async`, {
+      method: 'POST',
+      body: fd,
+    });
   },
   crawlKnowledgeUrl(websiteId: string, url: string) {
     return apiFetch<{ document: KnowledgeDoc }>(`/api/websites/${websiteId}/knowledge/crawl`, {
@@ -279,13 +290,24 @@ export const api = {
     });
   },
   crawlKnowledgeSite(websiteId: string, url: string, maxPages = 20, maxDepth = 3) {
-    return apiFetch<{ job: { id: string; status: string; stage: string; progressPct: number; reused?: boolean } }>(
-      `/api/websites/${websiteId}/knowledge/crawl-site`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ url, maxPages, maxDepth }),
-      },
-    );
+    return apiFetch<{
+      job: {
+        id: string;
+        status: string;
+        stage: string;
+        progressPct: number;
+        reused?: boolean;
+        pages_discovered?: number;
+        pages_processed?: number;
+        entities_count?: number;
+        facts_count?: number;
+        error_message?: string | null;
+        report?: { limitsReached?: string[] } | null;
+      };
+    }>(`/api/websites/${websiteId}/knowledge/crawl-site`, {
+      method: 'POST',
+      body: JSON.stringify({ url, maxPages, maxDepth }),
+    });
   },
   getKnowledgeJob(websiteId: string, jobId: string) {
     return apiFetch<{

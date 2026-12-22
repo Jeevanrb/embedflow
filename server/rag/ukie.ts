@@ -424,6 +424,7 @@ export async function indexUkieSource(
     warnings?: string[];
     metadata?: Record<string, unknown>;
   },
+  options?: { skipGraphRebuild?: boolean },
 ): Promise<{
   sourceId: string;
   entitiesCount: number;
@@ -481,68 +482,70 @@ export async function indexUkieSource(
   const entityIdByKey = new Map<string, string>();
   const existingByKey = new Map(existingEntities.map((e) => [normalizeEntityKey(e.canonical_name), e]));
 
-  for (const ent of extracted.entities) {
-    const key = normalizeEntityKey(ent.canonicalName);
-    const prev = existingByKey.get(key);
-    if (prev) {
-      entityIdByKey.set(key, prev.id);
-      let prevAttrs: Record<string, string> = {};
-      let prevSources: string[] = [];
-      try {
-        prevAttrs = JSON.parse(prev.attributes_json) as Record<string, string>;
-      } catch {
-        prevAttrs = {};
+  await Promise.all(
+    extracted.entities.map(async (ent) => {
+      const key = normalizeEntityKey(ent.canonicalName);
+      const prev = existingByKey.get(key);
+      if (prev) {
+        entityIdByKey.set(key, prev.id);
+        let prevAttrs: Record<string, string> = {};
+        let prevSources: string[] = [];
+        try {
+          prevAttrs = JSON.parse(prev.attributes_json) as Record<string, string>;
+        } catch {
+          prevAttrs = {};
+        }
+        try {
+          prevSources = JSON.parse(prev.source_ids_json) as string[];
+        } catch {
+          prevSources = [];
+        }
+        const mergedAttrs = { ...prevAttrs, ...ent.attributes };
+        const mergedSources = Array.from(new Set([...prevSources, sourceId]));
+        await db.run(
+          'UPDATE knowledge_entities SET attributes_json = ?, source_ids_json = ?, confidence = ?, updated_at = ? WHERE id = ? AND website_id = ?',
+          [JSON.stringify(mergedAttrs), JSON.stringify(mergedSources), Math.max(prev.confidence, ent.confidence), now, prev.id, params.websiteId],
+        );
+      } else {
+        const entityId = generateId('ent');
+        entityIdByKey.set(key, entityId);
+        await db.run(
+          `INSERT INTO knowledge_entities (id, website_id, canonical_name, entity_type, aliases_json, attributes_json, confidence, source_ids_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            entityId,
+            params.websiteId,
+            ent.canonicalName,
+            ent.entityType,
+            JSON.stringify(ent.aliases),
+            JSON.stringify(ent.attributes),
+            ent.confidence,
+            JSON.stringify([sourceId]),
+            now,
+            now,
+          ],
+        );
       }
-      try {
-        prevSources = JSON.parse(prev.source_ids_json) as string[];
-      } catch {
-        prevSources = [];
-      }
-      const mergedAttrs = { ...prevAttrs, ...ent.attributes };
-      const mergedSources = Array.from(new Set([...prevSources, sourceId]));
-      await db.run(
-        'UPDATE knowledge_entities SET attributes_json = ?, source_ids_json = ?, confidence = ?, updated_at = ? WHERE id = ? AND website_id = ?',
-        [JSON.stringify(mergedAttrs), JSON.stringify(mergedSources), Math.max(prev.confidence, ent.confidence), now, prev.id, params.websiteId],
-      );
-    } else {
-      const entityId = generateId('ent');
-      entityIdByKey.set(key, entityId);
-      await db.run(
-        `INSERT INTO knowledge_entities (id, website_id, canonical_name, entity_type, aliases_json, attributes_json, confidence, source_ids_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          entityId,
-          params.websiteId,
-          ent.canonicalName,
-          ent.entityType,
-          JSON.stringify(ent.aliases),
-          JSON.stringify(ent.attributes),
-          ent.confidence,
-          JSON.stringify([sourceId]),
-          now,
-          now,
-        ],
-      );
-    }
-  }
+    }),
+  );
 
-  // Insert structured facts in batches
+  // Insert structured facts in multi-row batches (fast over Postgres TLS & SQLite)
   const insertedFacts: { id: string; entityName: string; attributeName: string; factValue: string }[] = [];
-  for (const f of extracted.facts) {
-    const factId = generateId('fct');
-    const entId = entityIdByKey.get(normalizeEntityKey(f.entityName)) ?? null;
-    insertedFacts.push({
-      id: factId,
-      entityName: f.entityName,
-      attributeName: f.attributeName,
-      factValue: f.factValue,
-    });
-    await db.run(
-      `INSERT INTO knowledge_facts (
-        id, website_id, source_id, document_id, entity_id, entity_name, topic, fact_type,
-        attribute_name, fact_value, value_type, unit_or_currency, source_location, evidence_text, confidence, version, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
+  const FACT_BATCH = 25;
+  for (let i = 0; i < extracted.facts.length; i += FACT_BATCH) {
+    const slice = extracted.facts.slice(i, i + FACT_BATCH);
+    const placeholders = slice.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+    const values: (string | number | null)[] = [];
+    for (const f of slice) {
+      const factId = generateId('fct');
+      const entId = entityIdByKey.get(normalizeEntityKey(f.entityName)) ?? null;
+      insertedFacts.push({
+        id: factId,
+        entityName: f.entityName,
+        attributeName: f.attributeName,
+        factValue: f.factValue,
+      });
+      values.push(
         factId,
         params.websiteId,
         sourceId,
@@ -560,18 +563,32 @@ export async function indexUkieSource(
         f.confidence,
         version,
         now,
-      ],
+      );
+    }
+    await db.run(
+      `INSERT INTO knowledge_facts (
+        id, website_id, source_id, document_id, entity_id, entity_name, topic, fact_type,
+        attribute_name, fact_value, value_type, unit_or_currency, source_location, evidence_text, confidence, version, created_at
+      ) VALUES ${placeholders}`,
+      values,
     );
   }
 
-  // Insert relationships
-  for (const r of extracted.relationships) {
-    const fromId = entityIdByKey.get(normalizeEntityKey(r.fromName)) ?? null;
-    const toId = entityIdByKey.get(normalizeEntityKey(r.toName)) ?? null;
+  // Insert relationships in multi-row batches
+  const REL_BATCH = 25;
+  for (let i = 0; i < extracted.relationships.length; i += REL_BATCH) {
+    const slice = extracted.relationships.slice(i, i + REL_BATCH);
+    const placeholders = slice.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+    const values: (string | number | null)[] = [];
+    for (const r of slice) {
+      const fromId = entityIdByKey.get(normalizeEntityKey(r.fromName)) ?? null;
+      const toId = entityIdByKey.get(normalizeEntityKey(r.toName)) ?? null;
+      values.push(generateId('rel'), params.websiteId, sourceId, fromId, toId, r.fromName, r.relationType, r.toName, r.evidenceText, r.confidence, now);
+    }
     await db.run(
       `INSERT INTO knowledge_relationships (id, website_id, source_id, from_entity_id, to_entity_id, from_name, relation_type, to_name, evidence_text, confidence, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [generateId('rel'), params.websiteId, sourceId, fromId, toId, r.fromName, r.relationType, r.toName, r.evidenceText, r.confidence, now],
+       VALUES ${placeholders}`,
+      values,
     );
   }
 
@@ -632,7 +649,9 @@ export async function indexUkieSource(
     }
   }
 
-  await rebuildTenantKnowledgeGraph(db, params.websiteId, extracted.sections.map((s) => ({ ...s, source_id: sourceId })));
+  if (!options?.skipGraphRebuild) {
+    await rebuildTenantKnowledgeGraph(db, params.websiteId, extracted.sections.map((s) => ({ ...s, source_id: sourceId })));
+  }
 
   return {
     sourceId,

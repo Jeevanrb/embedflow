@@ -14,6 +14,9 @@ export interface GenerationResult {
 
 const MIN_RELEVANCE_SCORE = 0.23;
 
+const BROAD_OVERVIEW_PATTERN =
+  /\b(what\s+(?:is|does)\s+(?:this|your)\s+(?:site|website|company|business|platform)|what\s+do\s+you\s+(?:do|offer|sell|provide)|tell\s+me\s+about\s+(?:this|your)\s+(?:site|website|company|business|platform|services|products))\b/i;
+
 export const DEFAULT_FALLBACK_MESSAGE =
   "I'm sorry, I couldn't find an exact answer to that. Feel free to ask about our products, services, or reach out to our support team!";
 
@@ -162,10 +165,19 @@ export async function generateGroundedResponse(params: {
     (c) => c.score >= MIN_RELEVANCE_SCORE && (c.lexicalScore >= 0.23 || c.semanticScore >= 0.48),
   );
 
+  // If user asks a broad overview question ("what do you offer?", "tell me about this site"),
+  // use the top retrieved chunks even if exact keyword overlap is low.
+  const effectiveChunks =
+    relevantChunks.length > 0
+      ? relevantChunks
+      : BROAD_OVERVIEW_PATTERN.test(question) && chunks.length > 0
+        ? chunks.slice(0, 3)
+        : [];
+
   // Strict groundedness: never fabricate business info if no relevant matches
   const fallbackReply = getFallbackReply(config);
   const feelingPrefix = detectFeelingPrefix(question);
-  if (relevantChunks.length === 0) {
+  if (effectiveChunks.length === 0) {
     const reply = feelingPrefix ? `${feelingPrefix} ${fallbackReply}` : fallbackReply;
     return {
       reply,
@@ -178,7 +190,7 @@ export async function generateGroundedResponse(params: {
   }
 
   // Deterministic, 100% local Knowledge-Only Extractive RAG (zero external LLM API calls or keys)
-  const rawReply = generateKnowledgeOnlyReply(question, relevantChunks, fallbackReply);
+  const rawReply = generateKnowledgeOnlyReply(question, effectiveChunks, fallbackReply);
   const combinedReply = feelingPrefix && rawReply !== fallbackReply ? `${feelingPrefix} ${rawReply}` : rawReply;
 
   // Output Security Inspection Layer (defense-in-depth)

@@ -113,17 +113,35 @@ export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabP
     }
   };
 
-  const pollBackgroundJob = async (jobId: string, initialStage: string, initialPct: number) => {
-    setJobProgress({ stage: initialStage, pct: initialPct, pagesProcessed: 0, pagesDiscovered: 1 });
-    while (true) {
-      await new Promise((r) => setTimeout(r, 1200));
-      const poll = await api.getKnowledgeJob(website.id, jobId);
-      const j = poll.job;
+  const pollBackgroundJob = async (initialJob: {
+    id: string;
+    status: string;
+    stage: string;
+    progressPct: number;
+    pages_discovered?: number;
+    pages_processed?: number;
+    entities_count?: number;
+    facts_count?: number;
+    error_message?: string | null;
+    report?: { limitsReached?: string[] } | null;
+  }) => {
+    const handleJobState = (j: {
+      status: string;
+      stage: string;
+      progressPct?: number;
+      progress_pct?: number;
+      pages_processed?: number;
+      pages_discovered?: number;
+      entities_count?: number;
+      facts_count?: number;
+      error_message?: string | null;
+      report?: { limitsReached?: string[] } | null;
+    }): 'done' | 'continue' => {
       setJobProgress({
         stage: j.stage,
-        pct: j.progress_pct,
-        pagesProcessed: j.pages_processed,
-        pagesDiscovered: j.pages_discovered,
+        pct: j.progress_pct ?? j.progressPct ?? 0,
+        pagesProcessed: j.pages_processed ?? 0,
+        pagesDiscovered: j.pages_discovered ?? 1,
       });
       if (j.status === 'completed' || j.status === 'partially_completed' || j.status === 'ready') {
         const limitNote =
@@ -131,20 +149,29 @@ export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabP
             ? ` (limits applied: ${j.report.limitsReached.join(', ')})`
             : '';
         setSuccess(
-          `Processed ${j.pages_processed} page(s), ${j.entities_count} entities, and ${j.facts_count} structured facts${limitNote}.`,
+          `Processed ${j.pages_processed ?? 0} page(s), ${j.entities_count ?? 0} entities, and ${j.facts_count ?? 0} structured facts${limitNote}.`,
         );
         refreshIntelligence();
         onChanged();
-        return;
+        return 'done';
       }
       if (j.status === 'cancelled') {
         setError('Background processing job was cancelled.');
         refreshIntelligence();
-        return;
+        return 'done';
       }
       if (j.status === 'failed') {
         throw new Error(j.error_message || 'Background knowledge job failed.');
       }
+      return 'continue';
+    };
+
+    if (handleJobState(initialJob) === 'done') return;
+
+    while (true) {
+      await new Promise((r) => setTimeout(r, 1200));
+      const poll = await api.getKnowledgeJob(website.id, initialJob.id);
+      if (handleJobState(poll.job) === 'done') return;
     }
   };
 
@@ -162,7 +189,7 @@ export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabP
       const useAsyncOcr = /\.(pdf|png|jpe?g|webp|bmp)$/i.test(lower);
       if (useAsyncOcr) {
         const started = await api.uploadKnowledgeFileAsync(website.id, selectedFile, fileTitle.trim() || undefined);
-        await pollBackgroundJob(started.job.id, started.job.stage, started.job.progressPct);
+        await pollBackgroundJob(started.job);
         setSelectedFile(null);
         setFileTitle('');
       } else {
@@ -192,7 +219,7 @@ export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabP
     try {
       if (fullSiteDiscovery) {
         const started = await api.crawlKnowledgeSite(website.id, crawlUrl, 50, 4);
-        await pollBackgroundJob(started.job.id, started.job.stage, started.job.progressPct);
+        await pollBackgroundJob(started.job);
         return;
       } else {
         const res = await api.crawlKnowledgeUrl(website.id, crawlUrl);

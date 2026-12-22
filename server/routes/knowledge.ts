@@ -414,13 +414,21 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
         title: customTitle,
         bufferBase64: file.buffer.toString('base64'),
       });
-      res.status(202).json({
+      const isDone = queued.status === 'completed' || queued.status === 'partially_completed' || queued.status === 'failed';
+      res.status(isDone ? 200 : 202).json({
         job: {
           id: queued.jobId,
           status: queued.status,
           reused: queued.reused,
-          stage: 'Queued for document extraction & OCR',
-          progressPct: 5,
+          stage: queued.stage ?? 'Queued for document extraction & OCR',
+          progressPct: queued.progressPct ?? 5,
+          pages_discovered: queued.pagesDiscovered ?? 0,
+          pages_processed: queued.pagesProcessed ?? 0,
+          entities_count: queued.entitiesCount ?? 0,
+          facts_count: queued.factsCount ?? 0,
+          conflicts_count: queued.conflictsCount ?? 0,
+          error_message: queued.errorMessage ?? null,
+          report: queued.report ?? null,
         },
       });
     } catch (err) {
@@ -441,13 +449,21 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
       const maxDepth = Math.max(0, Math.min(limits.maxCrawlDepth, Number(req.body?.maxDepth ?? limits.maxCrawlDepth)));
 
       const queued = await enqueueCrawlJob(db, req.website!.id, { url, maxPages, maxDepth });
-      res.status(202).json({
+      const isDone = queued.status === 'completed' || queued.status === 'partially_completed' || queued.status === 'failed';
+      res.status(isDone ? 200 : 202).json({
         job: {
           id: queued.jobId,
           status: queued.status,
           reused: queued.reused,
-          stage: queued.reused ? 'Already processing in background' : 'Queued for background crawl',
-          progressPct: queued.reused ? 25 : 5,
+          stage: queued.stage ?? (queued.reused ? 'Already processing in background' : 'Queued for background crawl'),
+          progressPct: queued.progressPct ?? (queued.reused ? 25 : 5),
+          pages_discovered: queued.pagesDiscovered ?? 0,
+          pages_processed: queued.pagesProcessed ?? 0,
+          entities_count: queued.entitiesCount ?? 0,
+          facts_count: queued.factsCount ?? 0,
+          conflicts_count: queued.conflictsCount ?? 0,
+          error_message: queued.errorMessage ?? null,
+          report: queued.report ?? null,
         },
       });
     } catch (err) {

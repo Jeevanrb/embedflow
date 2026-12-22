@@ -26,6 +26,12 @@ export interface CrawlJobPayload {
   url: string;
   maxPages?: number;
   maxDepth?: number;
+  enablePlaywright?: boolean;
+  concurrency?: number;
+}
+
+export function isServerlessRuntime(): boolean {
+  return Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL);
 }
 
 export interface FileJobPayload {
@@ -158,12 +164,13 @@ export async function runCrawlJob(db: DatabaseClient, jobId: string, websiteId: 
     const crawl = await crawlWebsiteAutonomously(payload.url, {
       maxPages: limits.maxPagesPerWebsite,
       maxDepth: limits.maxCrawlDepth,
-      concurrency: limits.maxConcurrentBrowserPages,
+      concurrency: payload.concurrency ?? limits.maxConcurrentBrowserPages,
       pageTimeoutMs: limits.pageNavigationTimeoutMs,
       totalDurationMs: limits.totalCrawlDurationMs,
       maxRedirects: limits.maxRedirectsPerUrl,
       maxContentBytesPerPage: limits.maxExtractedContentBytesPerPage,
       retryFailedPages: limits.retryFailedPages,
+      enablePlaywright: payload.enablePlaywright ?? limits.enablePlaywright,
       isCancelled: () => isJobCancelled(db, jobId),
       onProgress: (info) => {
         const pct = 15 + Math.min(45, Math.round((info.processed / limits.maxPagesPerWebsite) * 45));
@@ -224,21 +231,25 @@ export async function runCrawlJob(db: DatabaseClient, jobId: string, websiteId: 
         content: normalized.normalizedContent,
       });
 
-      const ukieRes = await indexUkieSource(db, {
-        websiteId,
-        documentId: doc.id,
-        title: page.title,
-        sourceType: 'crawl',
-        sourceRef: page.url,
-        content: normalized.repairedSourceText,
-        mimeType: 'text/html',
-        warnings: crawl.warnings.slice(0, 5),
-        metadata: {
-          renderMode: page.renderMode,
-          headingsCount: page.headings.length,
-          linksCount: page.internalLinks.length,
+      const ukieRes = await indexUkieSource(
+        db,
+        {
+          websiteId,
+          documentId: doc.id,
+          title: page.title,
+          sourceType: 'crawl',
+          sourceRef: page.url,
+          content: normalized.repairedSourceText,
+          mimeType: 'text/html',
+          warnings: crawl.warnings.slice(0, 5),
+          metadata: {
+            renderMode: page.renderMode,
+            headingsCount: page.headings.length,
+            linksCount: page.internalLinks.length,
+          },
         },
-      });
+        { skipGraphRebuild: i < crawl.pages.length - 1 },
+      );
       lastGraph = {
         entitiesCount: ukieRes.entitiesCount,
         factsCount: ukieRes.factsCount,
@@ -391,7 +402,20 @@ export async function enqueueCrawlJob(
   db: DatabaseClient,
   websiteId: string,
   payload: CrawlJobPayload,
-): Promise<{ jobId: string; status: JobStatus; reused: boolean }> {
+): Promise<{
+  jobId: string;
+  status: JobStatus;
+  reused: boolean;
+  stage?: string;
+  progressPct?: number;
+  pagesDiscovered?: number;
+  pagesProcessed?: number;
+  entitiesCount?: number;
+  factsCount?: number;
+  conflictsCount?: number;
+  errorMessage?: string | null;
+  report?: KnowledgeJobReport | null;
+}> {
   // Idempotency: return active job if the same tenant already has a queued/processing crawl for this URL
   const existing = await db.get<{ id: string; status: string }>(
     `SELECT id, status FROM knowledge_jobs
@@ -399,7 +423,7 @@ export async function enqueueCrawlJob(
      ORDER BY created_at DESC LIMIT 1`,
     [websiteId, payload.url.slice(0, 300)],
   );
-  if (existing) {
+  if (existing && !isServerlessRuntime()) {
     return { jobId: existing.id, status: existing.status as JobStatus, reused: true };
   }
 
@@ -410,6 +434,39 @@ export async function enqueueCrawlJob(
      VALUES (?, ?, 'autonomous_crawl', ?, 'queued', 'Queued for background crawl', 5, ?, ?)`,
     [jobId, websiteId, payload.url.slice(0, 300), now, now],
   );
+
+  // Serverless platforms (Netlify Functions / AWS Lambda) freeze background promises after HTTP response.
+  // Execute fast batched static+SPA crawl before returning so jobs never freeze at 75%.
+  if (isServerlessRuntime()) {
+    await runCrawlJob(db, jobId, websiteId, {
+      ...payload,
+      enablePlaywright: false,
+      concurrency: 4,
+    });
+    const done = await db.get<Record<string, unknown>>('SELECT * FROM knowledge_jobs WHERE id = ?', [jobId]);
+    let report: KnowledgeJobReport | null = null;
+    if (done?.report_json) {
+      try {
+        report = JSON.parse(String(done.report_json)) as KnowledgeJobReport;
+      } catch {
+        report = null;
+      }
+    }
+    return {
+      jobId,
+      status: (String(done?.status ?? 'completed') as JobStatus),
+      reused: false,
+      stage: String(done?.stage ?? 'Ready'),
+      progressPct: Number(done?.progress_pct ?? 100),
+      pagesDiscovered: Number(done?.pages_discovered ?? 0),
+      pagesProcessed: Number(done?.pages_processed ?? 0),
+      entitiesCount: Number(done?.entities_count ?? 0),
+      factsCount: Number(done?.facts_count ?? 0),
+      conflictsCount: Number(done?.conflicts_count ?? 0),
+      errorMessage: done?.error_message ? String(done.error_message) : null,
+      report,
+    };
+  }
 
   activeQueue.push({
     jobId,
@@ -425,7 +482,20 @@ export async function enqueueFileUploadJob(
   db: DatabaseClient,
   websiteId: string,
   payload: FileJobPayload,
-): Promise<{ jobId: string; status: JobStatus; reused: boolean }> {
+): Promise<{
+  jobId: string;
+  status: JobStatus;
+  reused: boolean;
+  stage?: string;
+  progressPct?: number;
+  pagesDiscovered?: number;
+  pagesProcessed?: number;
+  entitiesCount?: number;
+  factsCount?: number;
+  conflictsCount?: number;
+  errorMessage?: string | null;
+  report?: KnowledgeJobReport | null;
+}> {
   const jobId = generateId('job');
   const now = new Date().toISOString();
   await db.run(
@@ -433,6 +503,33 @@ export async function enqueueFileUploadJob(
      VALUES (?, ?, 'document_ocr_ingest', ?, 'queued', 'Queued for document extraction & OCR', 5, ?, ?)`,
     [jobId, websiteId, payload.originalName.slice(0, 300), now, now],
   );
+
+  if (isServerlessRuntime()) {
+    await runFileJob(db, jobId, websiteId, payload);
+    const done = await db.get<Record<string, unknown>>('SELECT * FROM knowledge_jobs WHERE id = ?', [jobId]);
+    let report: KnowledgeJobReport | null = null;
+    if (done?.report_json) {
+      try {
+        report = JSON.parse(String(done.report_json)) as KnowledgeJobReport;
+      } catch {
+        report = null;
+      }
+    }
+    return {
+      jobId,
+      status: (String(done?.status ?? 'completed') as JobStatus),
+      reused: false,
+      stage: String(done?.stage ?? 'Ready'),
+      progressPct: Number(done?.progress_pct ?? 100),
+      pagesDiscovered: Number(done?.pages_discovered ?? 0),
+      pagesProcessed: Number(done?.pages_processed ?? 0),
+      entitiesCount: Number(done?.entities_count ?? 0),
+      factsCount: Number(done?.facts_count ?? 0),
+      conflictsCount: Number(done?.conflicts_count ?? 0),
+      errorMessage: done?.error_message ? String(done.error_message) : null,
+      report,
+    };
+  }
 
   activeQueue.push({
     jobId,
