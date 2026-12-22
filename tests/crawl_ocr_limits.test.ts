@@ -455,6 +455,34 @@ test('Simultaneous background jobs, worker crash recovery, responsive chat, and 
     assert.match(normalized.normalizedContent, /\[Structured Knowledge Summary\]/);
     assert.ok(normalized.factsSynthesized >= 1);
 
+    // Verify mixed-topic knowledge returns ONLY the clean relevant answer (never adjacent monitor specs or truncated words)
+    const mixedDoc = `
+      Items must be in original condition with original packaging, warranty cards, and invoice. Free doorstep pickup is arranged.
+      Q: What are the delivery timelines and shipping charges? A: Standard delivery takes 2 to 4 business days across India. Express next-day delivery is available in major cities.
+
+      Quantum Mini-LED Specification Details
+      Display: 55-inch 4K UHD (3840 x 2160), 1000R Curvature, Quantum Mini-LED Matte Display.
+      Refresh Rate: 165Hz with 1ms GtG response time and AMD FreeSync Premium Pro.
+    `;
+    const { ingestKnowledgeDocument } = await import('../server/rag/retriever');
+    const mixedNorm = normalizeKnowledgeForRag('Store FAQ & Catalog', mixedDoc);
+    await ingestKnowledgeDocument(db, {
+      websiteId: 'w_1',
+      title: 'Store FAQ & Catalog',
+      sourceType: 'manual',
+      sourceRef: 'manual',
+      content: mixedNorm.normalizedContent,
+    });
+    const deliveryRes = await fetch(`${baseUrl}/api/widget/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ widgetId: 'pub_logo_test', sessionId: 'sess_live', message: 'what is the minimum time to delivery' }),
+    });
+    const deliveryData = (await deliveryRes.json()) as { reply: string };
+    assert.match(deliveryData.reply, /Standard delivery takes 2 to 4 business days|Express next-day delivery/i);
+    assert.doesNotMatch(deliveryData.reply, /Quantum Mini-LED|165Hz|original packaging/i);
+    assert.doesNotMatch(deliveryData.reply, /knowledge base|kbase|source/i);
+
     // Verify admin login works cleanly with whitespace/case variations from any client
     const prevAdminEmail = process.env.ADMIN_EMAIL;
     const prevAdminPass = process.env.ADMIN_PASSWORD;

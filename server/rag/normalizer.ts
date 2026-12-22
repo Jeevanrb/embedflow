@@ -44,7 +44,22 @@ function repairUnformattedText(raw: string): string {
     const isKeyVal = /^[A-Za-z][A-Za-z0-9 &/_-]{1,36}:\s+\S/.test(line);
     const isQa = /^(?:Q|A|Question|Answer)\s*:\s+/i.test(line);
 
-    if (isHeading || isBullet || isKeyVal || isQa) {
+    if (isHeading) {
+      flushBuffer();
+      if (cleaned.length > 0 && cleaned[cleaned.length - 1] !== '') cleaned.push('');
+      cleaned.push(line);
+      continue;
+    }
+
+    if (isQa) {
+      flushBuffer();
+      // Split inline "Q: ... A: ..." into clean separate lines
+      const splitQa = line.replace(/\s+(A|Answer)\s*:\s+/i, '\n$1: ');
+      cleaned.push(splitQa);
+      continue;
+    }
+
+    if (isBullet || isKeyVal) {
       flushBuffer();
       cleaned.push(line.replace(/^(?:[-*•▪◦])\s+/, ''));
       continue;
@@ -114,6 +129,7 @@ export function normalizeKnowledgeForRag(title: string, rawContent: string): Nor
   // Build concise, self-contained structured knowledge statements grouped by entity/topic
   const entityFactMap = new Map<string, string[]>();
   for (const fact of structured.facts.slice(0, 120)) {
+    if (/^(name|title)$/i.test(fact.attributeName.trim())) continue;
     const subject = (fact.entityName || fact.topic || title).trim();
     const entry = `${fact.attributeName}: ${fact.factValue}`;
     const list = entityFactMap.get(subject) ?? [];

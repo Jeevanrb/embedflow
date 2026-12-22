@@ -8,10 +8,30 @@ const INDIRECT_INJECTION_LINE_PATTERNS: RegExp[] = [
   /disregard (all )?(prior|earlier) rules/i,
 ];
 
+/** Returns the last complete sentence(s) up to maxChars without cutting mid-word or mid-sentence. */
+function getSentenceOverlapTail(text: string, maxChars: number): string {
+  const sentences = text.match(/[^.!?\n]+[.!?]+/g);
+  if (!sentences || sentences.length === 0) return '';
+  let tail = '';
+  for (let i = sentences.length - 1; i >= 0; i--) {
+    const s = sentences[i].trim();
+    if (!s) continue;
+    const candidate = tail ? `${s} ${tail}` : s;
+    if (candidate.length > maxChars && tail) break;
+    if (candidate.length <= maxChars * 1.5) {
+      tail = candidate;
+    } else {
+      break;
+    }
+  }
+  return tail;
+}
+
 /**
  * Splits raw document text into overlapping, sentence-aware chunks suitable for RAG retrieval.
+ * Never slices mid-word or mid-sentence so retrieved passages remain clean and coherent.
  */
-export function chunkText(rawText: string, maxChunkSize = 560, overlap = 90): string[] {
+export function chunkText(rawText: string, maxChunkSize = 560, overlap = 110): string[] {
   const cleaned = rawText
     .replace(/\r\n/g, '\n')
     .replace(/\t/g, ' ')
@@ -44,9 +64,11 @@ export function chunkText(rawText: string, maxChunkSize = 560, overlap = 90): st
 
     if (current) {
       pushCurrent();
-      const tail = current.slice(-overlap).trim();
-      current = tail ? `${tail}\n\n${trimmedPara}` : trimmedPara;
+      const tail = getSentenceOverlapTail(current, overlap);
+      current = tail && tail.length + trimmedPara.length + 2 <= maxChunkSize ? `${tail}\n\n${trimmedPara}` : trimmedPara;
       if (current.length <= maxChunkSize) continue;
+      // Current exceeded maxChunkSize, fall through to sentence splitting of trimmedPara
+      current = '';
     }
 
     // Paragraph itself exceeds maxChunkSize: split by sentences
@@ -60,15 +82,23 @@ export function chunkText(rawText: string, maxChunkSize = 560, overlap = 90): st
           pushCurrent();
           current = '';
         }
-        for (let start = 0; start < s.length; start += maxChunkSize - overlap) {
-          const piece = s.slice(start, start + maxChunkSize).trim();
-          if (piece) chunks.push(piece);
+        // Split oversized sentence on word boundaries, never mid-word
+        const words = s.split(/\s+/);
+        let piece = '';
+        for (const w of words) {
+          if (piece.length + w.length + 1 <= maxChunkSize) {
+            piece = piece ? `${piece} ${w}` : w;
+          } else {
+            if (piece) chunks.push(piece);
+            piece = w;
+          }
         }
+        if (piece) chunks.push(piece);
       } else if (current.length + s.length + 1 <= maxChunkSize) {
         current = current ? `${current} ${s}` : s;
       } else {
         pushCurrent();
-        const tail = current.slice(-overlap).trim();
+        const tail = getSentenceOverlapTail(current, overlap);
         current = tail && tail.length + s.length + 1 <= maxChunkSize ? `${tail} ${s}` : s;
       }
     }

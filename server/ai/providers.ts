@@ -24,70 +24,146 @@ function getFallbackReply(config: ChatbotConfigRecord): string {
   return config.fallback_reply?.trim() || DEFAULT_FALLBACK_MESSAGE;
 }
 
-function generateKnowledgeOnlyReply(question: string, chunks: RetrievedChunk[], fallbackReply: string): string {
+function cleanAnswerSentence(raw: string): string {
+  return raw
+    .replace(/^(?:Q|Question)\s*:\s*[^?]+\?\s*(?:A|Answer)\s*:\s*/i, '')
+    .replace(/^(?:A|Answer)\s*:\s*/i, '')
+    .replace(/^(?:Q|Question)\s*:\s*/i, '')
+    .replace(/^\[(?:Page|Sheet|Slide|Topic)[^\]]*\]\s*/i, '')
+    .trim();
+}
+
+function generateKnowledgeOnlyReply(
+  question: string,
+  chunks: RetrievedChunk[],
+  fallbackReply: string,
+  allowOverviewFallback = false,
+): string {
   const meaningful = tokenize(normalizePrompt(question)).filter((t) => !STOPWORDS.has(t));
   const qTokens = meaningful.length > 0 ? meaningful : tokenize(normalizePrompt(question)).filter((t) => t.length >= 3);
   const qStems = qTokens.map(stemToken);
 
-  // Extract cohesive lines/sentences across top relevant chunks and rank by query match
-  const candidates: { sentence: string; source: string; rank: number }[] = [];
+  // Extract cohesive sentences across top relevant chunks and rank strictly by sentence-level query match
+  const candidates: { sentence: string; overlapScore: number; rank: number }[] = [];
+  const seenNormalized = new Set<string>();
+
   for (const chunk of chunks) {
     const rawLines = chunk.content
       .split(/\n+/)
       .map((l) => l.trim())
-      .filter((l) => l.length >= 15);
+      .filter((l) => l.length >= 12);
 
     const units: string[] = [];
     for (const line of rawLines) {
-      // Skip bare markdown headings (e.g., "# Returns & Refunds") that aren't answer sentences
+      // Skip bare markdown headings or section banners
       if (/^#{1,6}\s/.test(line) && line.length < 70 && !/[.!?]/.test(line)) {
         continue;
       }
-      // Keep structured CSV rows ("Key: Value. Key2: Value2.") intact as a single unit
-      const colonMatches = line.match(/[A-Za-z0-9_ ]+:\s/g);
-      if (colonMatches && colonMatches.length >= 2 && line.length <= 360) {
-        units.push(line);
-      } else {
-        const sub = line
-          .split(/(?<=[.!?])\s+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length >= 15);
-        units.push(...sub);
+      if (/^\[Structured Knowledge Summary\]$/i.test(line)) {
+        continue;
+      }
+
+      // Split inline Q: ... A: ... pairs cleanly before sentence splitting
+      const normalizedLine = line.replace(/\s+(?:A|Answer)\s*:\s+/gi, '\nAnswer: ');
+      for (const part of normalizedLine.split('\n')) {
+        const trimmedPart = part.trim();
+        if (!trimmedPart) continue;
+        // Skip bare FAQ questions without an answer body
+        if (/^(?:Q|Question)\s*:\s*[^?]+\??$/i.test(trimmedPart)) {
+          continue;
+        }
+        const colonMatches = trimmedPart.match(/[A-Za-z0-9_ ]+:\s/g);
+        if (colonMatches && colonMatches.length >= 2 && trimmedPart.length <= 240 && !/[.!?]\s+[A-Z]/.test(trimmedPart)) {
+          units.push(trimmedPart);
+        } else {
+          const sub = trimmedPart
+            .split(/(?<=[.!?])\s+/)
+            .map((s) => s.trim())
+            .filter((s) => s.length >= 14);
+          units.push(...sub);
+        }
       }
     }
 
-    for (const sentence of units) {
+    for (const rawSentence of units) {
+      const sentence = cleanAnswerSentence(rawSentence);
+      if (sentence.length < 14) continue;
+      // Skip bare "Name: ..." / "Title: ..." identifier lines when they carry no actual attribute/explanation
+      if (/^(?:Name|Title|Company|Product|Service)\s*:\s*[^.:]{2,50}$/i.test(rawSentence.trim())) {
+        continue;
+      }
+      // Skip truncated leading fragments (e.g. "and accessories." or lowercase mid-sentence cuts)
+      if (/^(?:and|or|but|with|for|to|of|in|on)\s+[a-z]/i.test(sentence) && !sentence.includes(':')) {
+        continue;
+      }
+      const dedupeKey = sentence.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (seenNormalized.has(dedupeKey)) continue;
+      seenNormalized.add(dedupeKey);
+
       const sTokens = tokenize(normalizePrompt(sentence));
       const sStems = new Set(sTokens.map(stemToken));
+      const GENERIC_QUERY_MODIFIERS = new Set(['time', 'minimum', 'maximum', 'best', 'good', 'need', 'want', 'make', 'take', 'get', 'many', 'long']);
       let overlap = 0;
+      let totalWeight = 0;
       for (let i = 0; i < qTokens.length; i++) {
         const qt = qTokens[i];
         const qs = qStems[i];
+        const weight = GENERIC_QUERY_MODIFIERS.has(qt) ? 0.25 : 1.0;
+        totalWeight += weight;
         if (
           sTokens.some(
             (st) =>
               st === qt ||
-              (qt.length >= 4 && st.length >= 4 && (st.startsWith(qt) || qt.startsWith(st))),
+              (qt.length >= 5 && st.length >= 5 && (st.startsWith(qt) || qt.startsWith(st))),
           ) ||
           sStems.has(qs)
         ) {
-          overlap += 1;
+          overlap += weight;
         } else {
           const syns = DOMAIN_SYNONYMS[qt] ?? DOMAIN_SYNONYMS[qs] ?? [];
           if (syns.some((syn) => sTokens.includes(syn) || sStems.has(stemToken(syn)))) {
-            overlap += 0.7;
+            overlap += 0.75 * weight;
           }
         }
       }
-      const rank = chunk.score * 2 + (qTokens.length > 0 ? overlap / qTokens.length : 0);
-      candidates.push({ sentence, source: chunk.documentTitle, rank });
+
+      const overlapScore = totalWeight > 0 ? overlap / totalWeight : 0;
+      if (overlapScore === 0 && !allowOverviewFallback) {
+        continue;
+      }
+
+      // Rank primarily by sentence-level overlap so unrelated sentences in the same chunk never pollute the answer
+      const rank = overlapScore * 3 + chunk.score * 0.25;
+      candidates.push({ sentence, overlapScore, rank });
     }
   }
 
   candidates.sort((a, b) => b.rank - a.rank);
-  const selected = candidates.slice(0, 3);
-  if (selected.length === 0) {
+  if (candidates.length === 0) {
     return fallbackReply;
+  }
+
+  const bestOverlap = candidates[0].overlapScore;
+  const selected = candidates
+    .filter((c, idx) => idx === 0 || (c.overlapScore > 0 && c.overlapScore >= bestOverlap * 0.72))
+    .slice(0, 3);
+
+  // If the user asked a multi-part question (e.g., "price AND warranty"), ensure uncovered specific
+  // query terms with a direct match in another candidate sentence are also included cleanly.
+  const GENERIC_UNCOVERED = new Set(['time', 'minimum', 'maximum', 'best', 'good', 'need', 'want', 'make', 'take', 'get']);
+  if (selected.length < 3 && qTokens.length >= 2) {
+    const coveredText = normalizePrompt(selected.map((s) => s.sentence).join(' '));
+    const uncoveredTokens = qTokens.filter((qt) => !GENERIC_UNCOVERED.has(qt) && !coveredText.includes(qt));
+    if (uncoveredTokens.length > 0) {
+      for (const cand of candidates) {
+        if (selected.includes(cand)) continue;
+        const normCand = normalizePrompt(cand.sentence);
+        if (uncoveredTokens.some((ut) => normCand.includes(ut))) {
+          selected.push(cand);
+          if (selected.length >= 3) break;
+        }
+      }
+    }
   }
 
   return selected.map((s) => s.sentence).join(' ');
@@ -190,7 +266,8 @@ export async function generateGroundedResponse(params: {
   }
 
   // Deterministic, 100% local Knowledge-Only Extractive RAG (zero external LLM API calls or keys)
-  const rawReply = generateKnowledgeOnlyReply(question, effectiveChunks, fallbackReply);
+  const allowOverviewFallback = relevantChunks.length === 0 && BROAD_OVERVIEW_PATTERN.test(question);
+  const rawReply = generateKnowledgeOnlyReply(question, effectiveChunks, fallbackReply, allowOverviewFallback);
   const combinedReply = feelingPrefix && rawReply !== fallbackReply ? `${feelingPrefix} ${rawReply}` : rawReply;
 
   // Output Security Inspection Layer (defense-in-depth)
