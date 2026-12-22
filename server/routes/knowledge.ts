@@ -7,6 +7,7 @@ import { createRateLimiter } from '../middleware/rateLimit';
 import { crawlWebsiteSafely } from '../rag/crawler';
 import { enqueueCrawlJob, enqueueFileUploadJob } from '../rag/jobRunner';
 import { getCrawlerLimits } from '../rag/limits';
+import { normalizeKnowledgeForRag } from '../rag/normalizer';
 import { parseUploadedKnowledgeFile } from '../rag/parser';
 import { ingestKnowledgeDocument, retrieveTenantChunks } from '../rag/retriever';
 import {
@@ -251,12 +252,13 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
         return;
       }
 
+      const normalized = normalizeKnowledgeForRag(title, content);
       const doc = await ingestKnowledgeDocument(db, {
         websiteId: req.website!.id,
         title,
         sourceType: 'manual',
         sourceRef: 'manual-entry',
-        content,
+        content: normalized.normalizedContent,
       });
 
       const ukie = await indexUkieSource(db, {
@@ -265,7 +267,7 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
         title: doc.title,
         sourceType: 'manual',
         sourceRef: `manual:${doc.id}`,
-        content,
+        content: normalized.repairedSourceText,
       });
 
       res.status(201).json({
@@ -298,13 +300,14 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
 
       const parsed = await parseUploadedKnowledgeFile(file.originalname, file.buffer);
       const customTitle = typeof req.body?.title === 'string' && req.body.title.trim() ? req.body.title.trim() : parsed.title;
+      const normalized = normalizeKnowledgeForRag(customTitle, parsed.content);
 
       const doc = await ingestKnowledgeDocument(db, {
         websiteId: req.website!.id,
         title: customTitle,
         sourceType: 'file',
         sourceRef: file.originalname,
-        content: parsed.content,
+        content: normalized.normalizedContent,
       });
 
       const ukie = await indexUkieSource(db, {
@@ -313,7 +316,7 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
         title: doc.title,
         sourceType: 'file',
         sourceRef: file.originalname,
-        content: parsed.content,
+        content: normalized.repairedSourceText,
         mimeType: parsed.mimeType,
         pageCount: parsed.pageCount,
         warnings: parsed.warnings,
@@ -358,12 +361,13 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
       }
 
       const crawled = await crawlWebsiteSafely(url);
+      const normalized = normalizeKnowledgeForRag(crawled.title, crawled.content);
       const doc = await ingestKnowledgeDocument(db, {
         websiteId: req.website!.id,
         title: crawled.title,
         sourceType: 'crawl',
         sourceRef: crawled.url,
-        content: crawled.content,
+        content: normalized.normalizedContent,
       });
 
       const ukie = await indexUkieSource(db, {
@@ -372,7 +376,7 @@ export function createKnowledgeRouter(db: DatabaseClient): Router {
         title: doc.title,
         sourceType: 'crawl',
         sourceRef: crawled.url,
-        content: crawled.content,
+        content: normalized.repairedSourceText,
         mimeType: 'text/html',
       });
 

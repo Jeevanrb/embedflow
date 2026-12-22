@@ -6,6 +6,8 @@ import {
   Code2,
   Copy,
   Mail,
+  PauseCircle,
+  PlayCircle,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -60,6 +62,8 @@ export function AdminOverviewTab({
   const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingServiceId, setTogglingServiceId] = useState<string | null>(null);
+  const [actionMenuOpen, setActionMenuOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [emailStatus, setEmailStatus] = useState<{
     websiteId: string;
@@ -70,6 +74,7 @@ export function AdminOverviewTab({
   useEffect(() => {
     setEmailError(null);
     setDetailsOpen(false);
+    setActionMenuOpen(false);
   }, [selectedWebsiteId]);
 
   if (loading && !overview) {
@@ -95,6 +100,29 @@ export function AdminOverviewTab({
 
   const selectedClient: AdminClientRecord | null =
     clients.find((c) => c.website.id === selectedWebsiteId) ?? clients[0] ?? null;
+
+  const handleToggleService = async (client: AdminClientRecord) => {
+    if (togglingServiceId) return;
+    const nextStatus: 'active' | 'paused' = client.website.serviceStatus === 'paused' ? 'active' : 'paused';
+    setTogglingServiceId(client.website.id);
+    setActionMenuOpen(false);
+    setEmailError(null);
+    try {
+      await api.setAdminClientServiceStatus(client.website.id, nextStatus);
+      setEmailStatus({
+        websiteId: client.website.id,
+        message:
+          nextStatus === 'paused'
+            ? `Chatbot service for ${client.website.name} has been paused for maintenance.`
+            : `Chatbot service for ${client.website.name} has been resumed.`,
+      });
+      onClientDeleted?.();
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Failed to update client service status.');
+    } finally {
+      setTogglingServiceId(null);
+    }
+  };
 
   const handleDeleteClient = async (client: AdminClientRecord) => {
     if (deletingId) return;
@@ -384,7 +412,14 @@ export function AdminOverviewTab({
                   <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 space-y-5">
                     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
                       <div>
-                        <h2 className="text-lg font-semibold text-slate-900">{selectedClient.website.name}</h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-lg font-semibold text-slate-900">{selectedClient.website.name}</h2>
+                          {selectedClient.website.serviceStatus === 'paused' && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                              Paused (Maintenance)
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-slate-500 mt-0.5">{selectedClient.website.url}</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -395,16 +430,62 @@ export function AdminOverviewTab({
                         >
                           Open Widget Studio
                         </button>
-                        <button
-                          type="button"
-                          disabled={deletingId === selectedClient.website.id}
-                          onClick={() => void handleDeleteClient(selectedClient)}
-                          aria-label={`Remove ${selectedClient.owner.name}`}
-                          className="h-9 px-3 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          {deletingId === selectedClient.website.id ? 'Removing...' : 'Remove Client'}
-                        </button>
+                        <div className="relative inline-flex rounded-xl border border-rose-200 bg-rose-50/70">
+                          <button
+                            type="button"
+                            disabled={deletingId === selectedClient.website.id}
+                            onClick={() => void handleDeleteClient(selectedClient)}
+                            aria-label={`Remove ${selectedClient.owner.name}`}
+                            className="h-9 px-3 rounded-l-xl hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            {deletingId === selectedClient.website.id ? 'Removing...' : 'Remove Client'}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Client service actions"
+                            aria-expanded={actionMenuOpen}
+                            onClick={() => setActionMenuOpen((prev) => !prev)}
+                            className="h-9 px-2 rounded-r-xl border-l border-rose-200 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center cursor-pointer"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+
+                          {actionMenuOpen && (
+                            <div className="absolute right-0 top-10 z-30 w-52 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 text-xs">
+                              <button
+                                type="button"
+                                disabled={togglingServiceId === selectedClient.website.id}
+                                onClick={() => void handleToggleService(selectedClient)}
+                                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 font-medium text-slate-800 cursor-pointer disabled:opacity-50"
+                              >
+                                {selectedClient.website.serviceStatus === 'paused' ? (
+                                  <>
+                                    <PlayCircle className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                                    <span>Resume Service</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <PauseCircle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+                                    <span>Pause Service</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === selectedClient.website.id}
+                                onClick={() => {
+                                  setActionMenuOpen(false);
+                                  void handleDeleteClient(selectedClient);
+                                }}
+                                className="w-full px-3.5 py-2 text-left hover:bg-rose-50 flex items-center gap-2 font-medium text-rose-700 cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Remove Client</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 

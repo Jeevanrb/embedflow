@@ -24,6 +24,7 @@ export interface WebsiteRecord {
   allowed_origins: string; // JSON string array
   access_permission_granted?: number;
   permission_granted_at?: string | null;
+  service_status?: 'active' | 'paused';
   created_at: string;
   updated_at: string;
 }

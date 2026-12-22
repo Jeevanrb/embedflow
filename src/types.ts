@@ -49,6 +49,7 @@ export interface AdminClientRecord {
     widgetId: string;
     accessPermissionGranted: boolean;
     permissionGrantedAt: string | null;
+    serviceStatus?: 'active' | 'paused';
     createdAt: string;
   };
   owner: {

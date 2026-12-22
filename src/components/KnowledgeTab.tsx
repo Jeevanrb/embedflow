@@ -115,7 +115,7 @@ export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabP
 
   const pollBackgroundJob = async (jobId: string, initialStage: string, initialPct: number) => {
     setJobProgress({ stage: initialStage, pct: initialPct, pagesProcessed: 0, pagesDiscovered: 1 });
-    for (let attempt = 0; attempt < 240; attempt++) {
+    while (true) {
       await new Promise((r) => setTimeout(r, 1200));
       const poll = await api.getKnowledgeJob(website.id, jobId);
       const j = poll.job;
@@ -146,7 +146,6 @@ export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabP
         throw new Error(j.error_message || 'Background knowledge job failed.');
       }
     }
-    throw new Error('Background job is still running; check the Intelligence Report shortly.');
   };
 
   const handleFileSubmit = async (e: React.FormEvent) => {
@@ -192,7 +191,7 @@ export function KnowledgeTab({ website, onChanged, onGoToConfig }: KnowledgeTabP
     setSubmitting(true);
     try {
       if (fullSiteDiscovery) {
-        const started = await api.crawlKnowledgeSite(website.id, crawlUrl, 20, 3);
+        const started = await api.crawlKnowledgeSite(website.id, crawlUrl, 50, 4);
         await pollBackgroundJob(started.job.id, started.job.stage, started.job.progressPct);
         return;
       } else {

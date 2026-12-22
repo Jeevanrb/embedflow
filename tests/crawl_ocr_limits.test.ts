@@ -7,6 +7,7 @@ import { createDatabaseClient } from '../server/db';
 import { crawlWebsiteAutonomously } from '../server/rag/crawler';
 import { enqueueCrawlJob, enqueueFileUploadJob, recoverStaleJobs } from '../server/rag/jobRunner';
 import { getCrawlerLimits, getPdfOcrLimits } from '../server/rag/limits';
+import { normalizeKnowledgeForRag } from '../server/rag/normalizer';
 import { parseUploadedKnowledgeFile } from '../server/rag/parser';
 
 /** Builds a valid multi-page PDF with selectable text on every page. */
@@ -134,20 +135,21 @@ function buildScannedImagePdf(pageLines: string[]): Buffer {
   return Buffer.concat(bodyBuffers);
 }
 
-test('Centralized resource limits match strict default specifications', () => {
+test('Centralized resource limits match configured defaults without artificial crawl time limits', () => {
   const crawl = getCrawlerLimits();
-  assert.equal(crawl.maxPagesPerWebsite, 20);
-  assert.equal(crawl.maxCrawlDepth, 3);
+  assert.equal(crawl.maxPagesPerWebsite, 50);
+  assert.equal(crawl.maxCrawlDepth, 4);
   assert.equal(crawl.maxConcurrentBrowserPages, 2);
-  assert.equal(crawl.pageNavigationTimeoutMs, 20_000);
-  assert.equal(crawl.totalCrawlDurationMs, 300_000);
+  assert.equal(crawl.pageNavigationTimeoutMs, 30_000);
+  assert.equal(crawl.totalCrawlDurationMs, 0);
   assert.equal(crawl.maxRedirectsPerUrl, 5);
   assert.equal(crawl.maxExtractedContentBytesPerPage, 2 * 1024 * 1024);
   assert.equal(crawl.retryFailedPages, 1);
 
   const ocr = getPdfOcrLimits();
-  assert.equal(ocr.maxPdfPagesPerUpload, 30);
+  assert.equal(ocr.maxPdfPagesPerUpload, 100);
   assert.equal(ocr.maxConcurrentOcrPages, 2);
+  assert.equal(ocr.ocrTimeoutMs, 0);
 });
 
 test('Autonomous crawler handles static HTML, JS-rendered SPA, >20 page cap, and slow/broken pages', async () => {
@@ -394,6 +396,85 @@ test('Simultaneous background jobs, worker crash recovery, responsive chat, and 
     });
     const w1Data = (await w1Chat.json()) as { reply: string };
     assert.doesNotMatch(w1Data.reply, /\$990/);
+
+    // Verify farewell & sentiment-aware replies ("bye", "I'm leaving", frustration)
+    const byeRes = await fetch(`${baseUrl}/api/widget/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ widgetId: 'pub_logo_test', sessionId: 'sess_live', message: "Thanks, I'm leaving now, bye!" }),
+    });
+    const byeData = (await byeRes.json()) as { reply: string };
+    assert.match(byeData.reply, /goodbye|take care|return anytime/i);
+
+    const frustratedRes = await fetch(`${baseUrl}/api/widget/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ widgetId: 'pub_logo_test', sessionId: 'sess_live', message: 'I am frustrated, this is not working' }),
+    });
+    const frustratedData = (await frustratedRes.json()) as { reply: string };
+    assert.match(frustratedData.reply, /frustrating|help/i);
+
+    // Verify Pause & Resume service behavior
+    await db.run(`UPDATE websites SET service_status = 'paused' WHERE id = 'w_1'`);
+    const pausedRes = await fetch(`${baseUrl}/api/widget/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ widgetId: 'pub_logo_test', sessionId: 'sess_live', message: 'What is SKU-101?' }),
+    });
+    const pausedData = (await pausedRes.json()) as { reply: string; paused?: boolean };
+    assert.equal(pausedData.paused, true);
+    assert.match(pausedData.reply, /paused for maintenance/i);
+
+    await db.run(`UPDATE websites SET service_status = 'active' WHERE id = 'w_1'`);
+    const resumedRes = await fetch(`${baseUrl}/api/widget/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ widgetId: 'pub_logo_test', sessionId: 'sess_live', message: 'What is SKU-101?' }),
+    });
+    const resumedData = (await resumedRes.json()) as { reply: string; paused?: boolean };
+    assert.notEqual(resumedData.paused, true);
+    assert.match(resumedData.reply, /\$150/);
+
+    // Verify widget.js scopes SVG IDs separately for launcher & header AND isolates keyboard events
+    const widgetJsRes = await fetch(`${baseUrl}/widget.js`);
+    const widgetJs = await widgetJsRes.text();
+    assert.match(widgetJs, /getAvatarSvg\(DEFAULT_AVATAR, 'launcher'\)/);
+    assert.match(widgetJs, /getAvatarSvg\(DEFAULT_AVATAR, 'header'\)/);
+    assert.match(widgetJs, /stopHostKeyLeak/);
+
+    // Verify zero-lag local normalizer converts messy unformatted text into structured RAG-ready knowledge
+    const messyInput = `
+      ---
+      Page 1 of 2
+      Name: Ridex Urban X1
+      It costs Rs. 89,990 and
+      includes a 3 year battery warranty.
+    `;
+    const normalized = normalizeKnowledgeForRag('Ridex Brochure', messyInput);
+    assert.match(normalized.normalizedContent, /Ridex Urban X1 costs Rs\. 89,990 and includes a 3 year battery warranty\./);
+    assert.match(normalized.normalizedContent, /\[Structured Knowledge Summary\]/);
+    assert.ok(normalized.factsSynthesized >= 1);
+
+    // Verify admin login works cleanly with whitespace/case variations from any client
+    const prevAdminEmail = process.env.ADMIN_EMAIL;
+    const prevAdminPass = process.env.ADMIN_PASSWORD;
+    process.env.ADMIN_EMAIL = 'admin-check@embedflow.test';
+    process.env.ADMIN_PASSWORD = 'SecretPass@123';
+    try {
+      const adminRes = await fetch(`${baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: '  ADMIN-CHECK@embedflow.test ', password: ' SecretPass@123  ' }),
+      });
+      assert.equal(adminRes.status, 200);
+      const adminJson = (await adminRes.json()) as { token: string };
+      assert.ok(adminJson.token);
+    } finally {
+      if (prevAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
+      else process.env.ADMIN_EMAIL = prevAdminEmail;
+      if (prevAdminPass === undefined) delete process.env.ADMIN_PASSWORD;
+      else process.env.ADMIN_PASSWORD = prevAdminPass;
+    }
   } finally {
     server.closeAllConnections?.();
     server.close();

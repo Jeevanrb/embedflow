@@ -18,6 +18,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     allowed_origins TEXT NOT NULL,
     access_permission_granted INTEGER NOT NULL DEFAULT 1,
     permission_granted_at TEXT,
+    service_status TEXT NOT NULL DEFAULT 'active',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (owner_id) REFERENCES owners(id) ON DELETE CASCADE

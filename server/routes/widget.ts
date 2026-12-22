@@ -237,6 +237,8 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       brandColor: config?.brand_color ?? '#2563EB',
       avatarId: config?.avatar_id ?? 'astra-orb',
       customAvatarUrl: resolvedCustomAvatarUrl,
+      serviceStatus: website.service_status === 'paused' ? 'paused' : 'active',
+      pauseMessage: 'This chatbot service is currently paused for maintenance. Please check back shortly.',
     });
   });
 
@@ -267,6 +269,18 @@ export function createWidgetPublicRouter(db: DatabaseClient): Router {
       }
 
       if (!applyWidgetCors(req, res, website)) {
+        return;
+      }
+
+      if (website.service_status === 'paused') {
+        res.json({
+          sessionId,
+          reply: 'This chatbot service is currently paused for maintenance. Please check back shortly.',
+          paused: true,
+          decision: 'allow',
+          riskScore: 0,
+          grounded: false,
+        });
         return;
       }
 

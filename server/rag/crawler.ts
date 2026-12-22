@@ -259,7 +259,7 @@ export function extractReadableContentFromHtml(html: string, fallbackUrl: string
 
   return {
     title: title.slice(0, 140),
-    content: combined.slice(0, 60_000),
+    content: combined.slice(0, 2_000_000),
     scriptSrcs,
     headings,
   };
@@ -788,7 +788,7 @@ export async function crawlWebsiteAutonomously(
       skippedPages.push({ url: item.url, reason: `Maximum page limit (${limits.maxPagesPerWebsite}) reached` });
       return;
     }
-    if (Date.now() - startTime >= limits.totalCrawlDurationMs) {
+    if (limits.totalCrawlDurationMs > 0 && Date.now() - startTime >= limits.totalCrawlDurationMs) {
       limitsReached.add('max_duration');
       skippedPages.push({ url: item.url, reason: `Maximum crawl duration (${Math.round(limits.totalCrawlDurationMs / 1000)}s) reached` });
       return;
@@ -901,7 +901,7 @@ export async function crawlWebsiteAutonomously(
 
   try {
     while (queue.length > 0 && pages.length < limits.maxPagesPerWebsite) {
-      if (Date.now() - startTime >= limits.totalCrawlDurationMs) {
+      if (limits.totalCrawlDurationMs > 0 && Date.now() - startTime >= limits.totalCrawlDurationMs) {
         limitsReached.add('max_duration');
         break;
       }

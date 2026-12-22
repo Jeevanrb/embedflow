@@ -48,6 +48,9 @@ export async function createDatabaseClient(options?: {
                 EXISTS (
                   SELECT 1 FROM information_schema.columns
                   WHERE table_schema = 'public' AND table_name = 'chatbot_configs' AND column_name = 'fallback_reply'
+                ) AND EXISTS (
+                  SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'websites' AND column_name = 'service_status'
                 ) AS cols`,
       );
       schemaReady = Boolean(check.rows[0]?.ready && check.rows[0]?.cols);
@@ -62,6 +65,7 @@ export async function createDatabaseClient(options?: {
       await pool.query(`ALTER TABLE owners ADD COLUMN IF NOT EXISTS contact_details TEXT`);
       await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS access_permission_granted INTEGER NOT NULL DEFAULT 1`);
       await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS permission_granted_at TEXT`);
+      await pool.query(`ALTER TABLE websites ADD COLUMN IF NOT EXISTS service_status TEXT NOT NULL DEFAULT 'active'`);
       await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS avatar_id TEXT NOT NULL DEFAULT 'astra-orb'`);
       await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS custom_avatar_url TEXT`);
       await pool.query(`ALTER TABLE chatbot_configs ADD COLUMN IF NOT EXISTS fallback_reply TEXT`);
@@ -113,6 +117,9 @@ export async function createDatabaseClient(options?: {
   }
   if (!websiteColNames.has('permission_granted_at')) {
     sqlite.exec(`ALTER TABLE websites ADD COLUMN permission_granted_at TEXT`);
+  }
+  if (!websiteColNames.has('service_status')) {
+    sqlite.exec(`ALTER TABLE websites ADD COLUMN service_status TEXT NOT NULL DEFAULT 'active'`);
   }
 
   const configColumns = sqlite.prepare(`PRAGMA table_info(chatbot_configs)`).all() as { name: string }[];

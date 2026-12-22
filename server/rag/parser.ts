@@ -817,7 +817,7 @@ export async function parseUploadedKnowledgeFile(
       );
 
       for (let b = 0; b < scannedPageNums.length; b += pdfLimits.ocrBatchSize) {
-        if (Date.now() - ocrStart >= pdfLimits.ocrTimeoutMs) {
+        if (pdfLimits.ocrTimeoutMs > 0 && Date.now() - ocrStart >= pdfLimits.ocrTimeoutMs) {
           limitsReached.push('ocr_timeout');
           warnings.push(`OCR time limit (${Math.round(pdfLimits.ocrTimeoutMs / 1000)}s) reached; remaining pages skipped.`);
           break;
@@ -825,7 +825,7 @@ export async function parseUploadedKnowledgeFile(
 
         const batchNums = scannedPageNums.slice(b, b + pdfLimits.ocrBatchSize);
         for (let c = 0; c < batchNums.length; c += pdfLimits.maxConcurrentOcrPages) {
-          if (Date.now() - ocrStart >= pdfLimits.ocrTimeoutMs) {
+          if (pdfLimits.ocrTimeoutMs > 0 && Date.now() - ocrStart >= pdfLimits.ocrTimeoutMs) {
             limitsReached.push('ocr_timeout');
             break;
           }

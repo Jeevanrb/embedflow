@@ -392,7 +392,7 @@ export function AuthScreen({
     setInfo(null);
     setLoading(true);
     try {
-      const res = await api.adminLogin({ email: adminEmail, password: adminPassword });
+      const res = await api.adminLogin({ email: adminEmail.trim().toLowerCase(), password: adminPassword.trim() });
       setAuthToken(res.token);
       onAdminAuthenticated(res.admin);
     } catch (err) {

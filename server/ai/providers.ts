@@ -91,23 +91,48 @@ function generateKnowledgeOnlyReply(question: string, chunks: RetrievedChunk[], 
 }
 
 const GREETING_PATTERN =
-  /^(hi|hello|hey|hiya|howdy|greetings|good\s+(morning|afternoon|evening)|yo|sup)(\s+(there|bot|assistant))?[!.,?\s]*$/i;
-const THANKS_PATTERN = /^(thanks|thank\s+you|thx|ty|appreciate\s+it|cheers)[!.,?\s]*$/i;
-const FAREWELL_PATTERN = /^(bye|goodbye|see\s+you|take\s+care)[!.,?\s]*$/i;
+  /^(hi|hello|hey|hiya|howdy|greetings|good\s+(morning|afternoon|evening)|yo|sup)(\s+(there|bot|assistant|team))?[!.,?\s]*$/i;
+const THANKS_PATTERN = /\b(thank\s*you|thanks|thx|ty|appreciate\s+it|cheers|much\s+appreciated|you\s+helped)\b/i;
+const FAREWELL_PATTERN =
+  /\b(bye|goodbye|bye\s*bye|see\s+you|see\s+ya|cya|take\s+care|gotta\s+go|have\s+to\s+go|i(?:'m|\s+am)?\s+leaving|leaving\s+now|signing\s+off|talk\s+(?:to\s+you\s+)?later|ttyl|have\s+a\s+(?:good|great|nice|wonderful)\s+(?:day|evening|night)|good\s*night|catch\s+you\s+later)\b/i;
+const POSITIVE_FEELING_PATTERN = /\b(awesome|amazing|wonderful|love\s+this|great\s+help|very\s+helpful|so\s+helpful|perfect|happy\s+with)\b/i;
+const FRUSTRATED_FEELING_PATTERN =
+  /\b(frustrated|frustrating|annoyed|angry|upset|disappointed|terrible|horrible|useless|not\s+working|doesn't\s+work|does\s+not\s+work|confused|stuck)\b/i;
+
+function detectFeelingPrefix(question: string): string | null {
+  if (FRUSTRATED_FEELING_PATTERN.test(question)) {
+    return "I'm sorry you're having a frustrating experience — let's get this sorted out for you.";
+  }
+  if (POSITIVE_FEELING_PATTERN.test(question) || THANKS_PATTERN.test(question)) {
+    return "I'm glad to help!";
+  }
+  return null;
+}
+
+function isPureConversationalMessage(question: string): boolean {
+  const words = tokenize(normalizePrompt(question)).filter((w) => !STOPWORDS.has(w));
+  return words.length <= 5 && !/[?]/.test(question);
+}
 
 function getConversationalReply(question: string, config: ChatbotConfigRecord): string | null {
   const trimmed = question.trim();
-  if (GREETING_PATTERN.test(trimmed)) {
+  if (FAREWELL_PATTERN.test(trimmed) && (isPureConversationalMessage(trimmed) || !/[?]/.test(trimmed))) {
+    return `Goodbye! Thank you for chatting with ${config.bot_name}. Feel free to return anytime if you need anything else — take care!`;
+  }
+  if (GREETING_PATTERN.test(trimmed) || /\bhow\s+are\s+you\b/i.test(trimmed)) {
     return (
       config.welcome_message?.trim() ||
-      `Hello! I'm ${config.bot_name}. Ask me anything about this website.`
+      `Hello! I'm ${config.bot_name}. How can I help you today?`
     );
   }
-  if (THANKS_PATTERN.test(trimmed)) {
-    return "You're welcome! Let me know if you have any other questions.";
+  if (THANKS_PATTERN.test(trimmed) && isPureConversationalMessage(trimmed)) {
+    return "You're very welcome! Glad I could help. Let me know if you have any other questions.";
   }
-  if (FAREWELL_PATTERN.test(trimmed)) {
-    return 'Goodbye! Feel free to come back anytime if you have more questions.';
+  if (POSITIVE_FEELING_PATTERN.test(trimmed) && isPureConversationalMessage(trimmed)) {
+    return "That's wonderful to hear! Let me know if there's anything else I can assist you with.";
+  }
+  if (FRUSTRATED_FEELING_PATTERN.test(trimmed) && isPureConversationalMessage(trimmed)) {
+    return "I understand how frustrating that can feel, and I'm here to help. Could you share a few more details about what you're looking for so I can find the right information for you?";
   }
   return null;
 }
@@ -119,16 +144,31 @@ export async function generateGroundedResponse(params: {
   history: { role: 'user' | 'assistant'; content: string }[];
 }): Promise<GenerationResult> {
   const { config, question, chunks } = params;
+
+  // Handle pure greetings, farewells ("bye", "I'm leaving"), gratitude, and emotional check-ins naturally first
+  const pureConversational = getConversationalReply(question, config);
+  if (pureConversational) {
+    return {
+      reply: pureConversational,
+      providerUsed: 'knowledge_only',
+      modelUsed: 'local-extractive-rag',
+      outputRedacted: false,
+      redactionFindings: [],
+      grounded: false,
+    };
+  }
+
   const relevantChunks = chunks.filter(
     (c) => c.score >= MIN_RELEVANCE_SCORE && (c.lexicalScore >= 0.23 || c.semanticScore >= 0.48),
   );
 
   // Strict groundedness: never fabricate business info if no relevant matches
   const fallbackReply = getFallbackReply(config);
+  const feelingPrefix = detectFeelingPrefix(question);
   if (relevantChunks.length === 0) {
-    const conversationalReply = getConversationalReply(question, config);
+    const reply = feelingPrefix ? `${feelingPrefix} ${fallbackReply}` : fallbackReply;
     return {
-      reply: conversationalReply ?? fallbackReply,
+      reply,
       providerUsed: 'knowledge_only',
       modelUsed: 'local-extractive-rag',
       outputRedacted: false,
@@ -139,9 +179,10 @@ export async function generateGroundedResponse(params: {
 
   // Deterministic, 100% local Knowledge-Only Extractive RAG (zero external LLM API calls or keys)
   const rawReply = generateKnowledgeOnlyReply(question, relevantChunks, fallbackReply);
+  const combinedReply = feelingPrefix && rawReply !== fallbackReply ? `${feelingPrefix} ${rawReply}` : rawReply;
 
   // Output Security Inspection Layer (defense-in-depth)
-  const outputCheck = inspectAndSanitizeOutput(rawReply, config.system_instructions);
+  const outputCheck = inspectAndSanitizeOutput(combinedReply, config.system_instructions);
 
   return {
     reply: outputCheck.safeContent,

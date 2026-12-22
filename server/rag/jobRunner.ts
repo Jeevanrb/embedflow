@@ -2,6 +2,7 @@ import { generateId } from '../crypto';
 import type { DatabaseClient } from '../db';
 import { crawlWebsiteAutonomously } from './crawler';
 import { getCrawlerLimits, getWorkerLimits } from './limits';
+import { normalizeKnowledgeForRag } from './normalizer';
 import { parseUploadedKnowledgeFile } from './parser';
 import { ingestKnowledgeDocument } from './retriever';
 import { indexUkieSource, rebuildTenantKnowledgeGraph } from './ukie';
@@ -214,12 +215,13 @@ export async function runCrawlJob(db: DatabaseClient, jobId: string, websiteId: 
     for (let i = 0; i < crawl.pages.length; i++) {
       if (await isJobCancelled(db, jobId)) return;
       const page = crawl.pages[i];
+      const normalized = normalizeKnowledgeForRag(page.title, page.content);
       const doc = await ingestKnowledgeDocument(db, {
         websiteId,
         title: page.title,
         sourceType: 'crawl',
         sourceRef: page.url,
-        content: page.content,
+        content: normalized.normalizedContent,
       });
 
       const ukieRes = await indexUkieSource(db, {
@@ -228,7 +230,7 @@ export async function runCrawlJob(db: DatabaseClient, jobId: string, websiteId: 
         title: page.title,
         sourceType: 'crawl',
         sourceRef: page.url,
-        content: page.content,
+        content: normalized.repairedSourceText,
         mimeType: 'text/html',
         warnings: crawl.warnings.slice(0, 5),
         metadata: {
@@ -314,12 +316,14 @@ export async function runFileJob(db: DatabaseClient, jobId: string, websiteId: s
       pagesProcessed: parsed.pdfPagesProcessed ?? parsed.pageCount,
     });
 
+    const finalTitle = payload.title?.trim() || parsed.title;
+    const normalized = normalizeKnowledgeForRag(finalTitle, parsed.content);
     const doc = await ingestKnowledgeDocument(db, {
       websiteId,
-      title: payload.title?.trim() || parsed.title,
+      title: finalTitle,
       sourceType: 'file',
       sourceRef: payload.originalName,
-      content: parsed.content,
+      content: normalized.normalizedContent,
     });
 
     const ukie = await indexUkieSource(db, {
@@ -328,7 +332,7 @@ export async function runFileJob(db: DatabaseClient, jobId: string, websiteId: s
       title: doc.title,
       sourceType: 'file',
       sourceRef: payload.originalName,
-      content: parsed.content,
+      content: normalized.repairedSourceText,
       mimeType: parsed.mimeType,
       pageCount: parsed.pageCount,
       warnings: parsed.warnings,

@@ -153,6 +153,15 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  setAdminClientServiceStatus(websiteId: string, serviceStatus: 'active' | 'paused') {
+    return apiFetch<{ ok: boolean; websiteId: string; serviceStatus: 'active' | 'paused' }>(
+      `/api/admin/websites/${websiteId}/service`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ serviceStatus }),
+      },
+    );
+  },
   deleteAdminClient(websiteId: string) {
     return apiFetch<{ deleted: boolean; websiteId: string }>(`/api/admin/websites/${websiteId}`, {
       method: 'DELETE',

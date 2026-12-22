@@ -12,9 +12,18 @@ import type {
   WebsiteRecord,
 } from '../types';
 
+function cleanEnvCredential(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim()
+    .normalize('NFC');
+}
+
 function getAdminCredentials(): { email: string; password: string } | null {
-  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD?.trim();
+  const email = cleanEnvCredential(process.env.ADMIN_EMAIL).toLowerCase();
+  const password = cleanEnvCredential(process.env.ADMIN_PASSWORD);
   if (email && password) {
     return { email, password };
   }
@@ -54,8 +63,8 @@ export function createAdminRouter(db: DatabaseClient): Router {
   const loginLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 30, keyPrefix: 'admin-login' });
 
   router.post('/login', loginLimiter, (req, res) => {
-    const email = String(req.body?.email ?? '').trim().toLowerCase();
-    const password = String(req.body?.password ?? '');
+    const email = String(req.body?.email ?? '').trim().toLowerCase().normalize('NFC');
+    const password = String(req.body?.password ?? '').trim().normalize('NFC');
     const expected = getAdminCredentials();
     if (!expected) {
       res.status(503).json({ error: 'Admin authentication is not configured on this server.' });
@@ -278,6 +287,7 @@ export function createAdminRouter(db: DatabaseClient): Router {
             widgetId: site.widget_id,
             accessPermissionGranted: Boolean(site.access_permission_granted ?? 1),
             permissionGrantedAt: site.permission_granted_at ?? site.created_at,
+            serviceStatus: site.service_status === 'paused' ? 'paused' : 'active',
             createdAt: site.created_at,
           },
           owner: {
@@ -477,6 +487,28 @@ export function createAdminRouter(db: DatabaseClient): Router {
         return;
       }
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to send embed email.' });
+    }
+  });
+
+  // Pause or resume chatbot service for a client website
+  router.patch('/websites/:websiteId/service', requireAdminMiddleware, async (req, res) => {
+    try {
+      const websiteId = String(req.params.websiteId ?? '').trim();
+      const requested = String(req.body?.serviceStatus ?? '').trim().toLowerCase();
+      if (requested !== 'active' && requested !== 'paused') {
+        res.status(400).json({ error: 'serviceStatus must be "active" or "paused".' });
+        return;
+      }
+      const website = await db.get<WebsiteRecord>('SELECT * FROM websites WHERE id = ?', [websiteId]);
+      if (!website) {
+        res.status(404).json({ error: 'Client website not found.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      await db.run('UPDATE websites SET service_status = ?, updated_at = ? WHERE id = ?', [requested, now, websiteId]);
+      res.json({ ok: true, websiteId, serviceStatus: requested });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to update client service status.' });
     }
   });
 

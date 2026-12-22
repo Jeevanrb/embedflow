@@ -29,8 +29,13 @@ export function buildWidgetScript(): string {
     'echo-cube': '<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sb-ec-top" x1="16" y1="10" x2="48" y2="30" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#A7F3D0"/><stop offset="100%" stop-color="#34D399"/></linearGradient><linearGradient id="sb-ec-left" x1="10" y1="22" x2="32" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#10B981"/><stop offset="100%" stop-color="#064E3B"/></linearGradient><linearGradient id="sb-ec-right" x1="32" y1="22" x2="54" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#0F766E"/></linearGradient></defs><path d="M32 8L54 20.5V43.5L32 56L10 43.5V20.5L32 8Z" fill="#064E3B"/><polygon points="32,8 54,20.5 32,33 10,20.5" fill="url(#sb-ec-top)"/><polygon points="10,20.5 32,33 32,56 10,43.5" fill="url(#sb-ec-left)"/><polygon points="54,20.5 32,33 32,56 54,43.5" fill="url(#sb-ec-right)"/><circle cx="32" cy="20.5" r="4.5" fill="#FFFFFF" fill-opacity="0.72"/><circle cx="22" cy="39" r="3" fill="#ECFDF5" fill-opacity="0.55"/><circle cx="42" cy="39" r="3" fill="#ECFDF5" fill-opacity="0.55"/></svg>'
   };
 
-  function getAvatarSvg(avatarId) {
-    return AVATAR_SVGS[avatarId] || AVATAR_SVGS[DEFAULT_AVATAR];
+  function getAvatarSvg(avatarId, scope) {
+    var svg = AVATAR_SVGS[avatarId] || AVATAR_SVGS[DEFAULT_AVATAR];
+    var suffix = scope ? ('-' + scope) : '';
+    if (!suffix) return svg;
+    return svg
+      .replace(/id="([^"]+)"/g, 'id="$1' + suffix + '"')
+      .replace(/url\(#([^)]+)\)/g, 'url(#$1' + suffix + ')');
   }
 
   function createSessionId(widgetId) {
@@ -135,7 +140,7 @@ export function buildWidgetScript(): string {
     launcher.setAttribute('aria-label', 'Open EmbedFlow chat');
     var launcherAvatar = document.createElement('span');
     launcherAvatar.className = 'sb-launcher-avatar';
-    launcherAvatar.innerHTML = getAvatarSvg(DEFAULT_AVATAR);
+    launcherAvatar.innerHTML = getAvatarSvg(DEFAULT_AVATAR, 'launcher');
     var launcherLabel = document.createElement('span');
     launcherLabel.textContent = 'Chat with us';
     launcher.appendChild(launcherAvatar);
@@ -158,7 +163,7 @@ export function buildWidgetScript(): string {
 
     var headerAvatar = document.createElement('span');
     headerAvatar.className = 'sb-header-avatar';
-    headerAvatar.innerHTML = getAvatarSvg(DEFAULT_AVATAR);
+    headerAvatar.innerHTML = getAvatarSvg(DEFAULT_AVATAR, 'header');
     headerLeft.appendChild(headerAvatar);
 
     var headerMeta = document.createElement('div');
@@ -345,30 +350,36 @@ export function buildWidgetScript(): string {
           state.welcomeMessage = data.welcomeMessage || 'Hello! How can I help you today?';
           state.avatarId = data.avatarId || DEFAULT_AVATAR;
           state.customAvatarUrl = data.customAvatarUrl || null;
+          state.serviceStatus = data.serviceStatus || 'active';
+          state.pauseMessage = data.pauseMessage || 'This chatbot service is currently paused for maintenance. Please check back shortly.';
           state.configLoaded = true;
           titleEl.textContent = state.botName;
-          launcherLabel.textContent = state.botName;
+          launcherLabel.textContent = state.serviceStatus === 'paused' ? (state.botName + ' (Paused)') : state.botName;
           if (state.customAvatarUrl && (state.customAvatarUrl.indexOf('data:image/') === 0 || state.customAvatarUrl.indexOf('https://') === 0 || state.customAvatarUrl.indexOf('http://') === 0 || state.customAvatarUrl.indexOf('/') === 0)) {
-            var fallbackSvg = getAvatarSvg(state.avatarId);
+            var launcherFallbackSvg = getAvatarSvg(state.avatarId, 'launcher');
+            var headerFallbackSvg = getAvatarSvg(state.avatarId, 'header');
             launcherAvatar.innerHTML = '';
             headerAvatar.innerHTML = '';
             var img1 = document.createElement('img');
             img1.src = state.customAvatarUrl;
             img1.alt = state.botName;
-            img1.onerror = function () { launcherAvatar.innerHTML = fallbackSvg; };
+            img1.onerror = function () { launcherAvatar.innerHTML = launcherFallbackSvg; };
             var img2 = document.createElement('img');
             img2.src = state.customAvatarUrl;
             img2.alt = state.botName;
-            img2.onerror = function () { headerAvatar.innerHTML = fallbackSvg; };
+            img2.onerror = function () { headerAvatar.innerHTML = headerFallbackSvg; };
             launcherAvatar.appendChild(img1);
             headerAvatar.appendChild(img2);
           } else {
-            var avatarSvg = getAvatarSvg(state.avatarId);
-            launcherAvatar.innerHTML = avatarSvg;
-            headerAvatar.innerHTML = avatarSvg;
+            launcherAvatar.innerHTML = getAvatarSvg(state.avatarId, 'launcher');
+            headerAvatar.innerHTML = getAvatarSvg(state.avatarId, 'header');
           }
           if (messagesEl.childNodes.length === 0) {
-            appendMessage('assistant', state.welcomeMessage);
+            if (state.serviceStatus === 'paused') {
+              appendMessage('assistant', state.pauseMessage);
+            } else {
+              appendMessage('assistant', state.welcomeMessage);
+            }
           }
         })
         .catch(function (err) {
@@ -440,6 +451,7 @@ export function buildWidgetScript(): string {
     minBtn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
+      input.blur();
       state.isOpen = false;
       syncVisibility();
     });
@@ -447,9 +459,28 @@ export function buildWidgetScript(): string {
     closeBtn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
+      input.blur();
       state.isOpen = false;
       syncVisibility();
     });
+
+    // Isolate all keyboard events inside the open chatbot from leaking to the host webpage (e.g. Spacebar shortcuts)
+    var stopHostKeyLeak = function (e) {
+      e.stopPropagation();
+    };
+    panel.addEventListener('keydown', stopHostKeyLeak);
+    panel.addEventListener('keypress', stopHostKeyLeak);
+    panel.addEventListener('keyup', stopHostKeyLeak);
+    input.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        input.blur();
+        state.isOpen = false;
+        syncVisibility();
+      }
+    });
+    input.addEventListener('keypress', stopHostKeyLeak);
+    input.addEventListener('keyup', stopHostKeyLeak);
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
