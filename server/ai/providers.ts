@@ -30,6 +30,9 @@ function cleanAnswerSentence(raw: string): string {
     .replace(/^(?:A|Answer)\s*:\s*/i, '')
     .replace(/^(?:Q|Question)\s*:\s*/i, '')
     .replace(/^\[(?:Page|Sheet|Slide|Topic)[^\]]*\]\s*/i, '')
+    .replace(/(?<!\S)(?:-?(?:top|right|bottom|left|inset|z|w|h|p|px|py|m|mx|my|text|bg|border|rounded|shadow|from|via|to|animate|flex|grid|items|justify|font)-[a-z0-9[\]/.:%-]+|animate-pulse|animate-scale-in|shadow-xs|rounded-full|items-center|justify-center|text-white|font-bold|absolute|relative|flex)(?!\S)/gi, ' ')
+    .replace(/`/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 

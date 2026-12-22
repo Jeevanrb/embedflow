@@ -265,40 +265,65 @@ export function extractReadableContentFromHtml(html: string, fallbackUrl: string
   };
 }
 
+const CSS_UTILITY_TOKEN_RE =
+  /(?<!\S)(?:-?(?:top|right|bottom|left|inset|z|w|h|min-w|max-w|min-h|max-h|p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|space-x|space-y|text|bg|border|rounded|shadow|ring|outline|opacity|font|leading|tracking|from|via|to|animate|transition|duration|ease|scale|rotate|translate|skew|flex|grid|col|row|items|justify|content|self|place|overflow|cursor|select|pointer-events|sr-only|hover|focus|active|disabled|dark|sm|md|lg|xl|2xl)(?:-[a-z0-9[\]/.:%-]+)*)(?!\S)/gi;
+
+function looksLikeCssOrCodeString(raw: string): boolean {
+  if (/^(https?:|\/assets\/|M\d+[\s,]|rgb\(|rgba\(|hsl\(|linear-gradient|radial-gradient|cubic-bezier|translate|rotate|scale)/i.test(raw)) {
+    return true;
+  }
+  if (/[{};=<>]|=>|function\(|import\s|export\s|className|xmlns|useState|useEffect|onClick|aria-|data-testid/.test(raw)) {
+    return true;
+  }
+  const cssMatches = raw.match(CSS_UTILITY_TOKEN_RE);
+  if (cssMatches && cssMatches.length >= 2) {
+    return true;
+  }
+  // Reject strings made mostly of hyphenated lowercase tokens (e.g. "animate-pulse shadow-xs")
+  const tokens = raw.split(/\s+/).filter(Boolean);
+  const hyphenLowerTokens = tokens.filter((t) => /^-?[a-z]+-[a-z0-9[\]/.:-]+$/.test(t)).length;
+  if (tokens.length >= 2 && hyphenLowerTokens / tokens.length >= 0.45) {
+    return true;
+  }
+  return false;
+}
+
 /** Extract meaningful human-readable product/service copy from client-rendered JS SPA bundles */
 function extractReadableTextFromJsBundle(jsSource: string): string {
   const strings: string[] = [];
   const seen = new Set<string>();
-  const regex = /(["'`])((?:\\.|(?!\1)[^\\]){18,320})\1/g;
+  const regex = /(["'`])((?:\\.|(?!\1)[^\\]){14,360})\1/g;
   let match: RegExpExecArray | null;
 
-  while ((match = regex.exec(jsSource)) !== null && strings.length < 180) {
+  while ((match = regex.exec(jsSource)) !== null && strings.length < 240) {
     const raw = match[2]
       .replace(/\\n/g, ' ')
       .replace(/\\"/g, '"')
       .replace(/\\'/g, "'")
+      .replace(/`/g, '')
+      .replace(/:\s*([A-Z0-9])/g, ': $1')
+      .replace(/\$\{[^}]*\}/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
-    // Must look like natural human text (multiple words, letters, not code/CSS/URLs/SVG paths)
     if (
-      raw.length < 18 ||
-      raw.length > 300 ||
+      raw.length < 14 ||
+      raw.length > 340 ||
       !/[a-zA-Z]{3,}/.test(raw) ||
       !/\s/.test(raw) ||
-      /^(https?:|\/assets\/|M\d+[\s,]|rgb\(|rgba\(|linear-gradient|translate|rotate|scale|cubic-bezier|flex |grid |bg-|text-|border-|rounded-)/i.test(raw) ||
-      /[{};=<>]|=>|function\(|import\s|export\s|className|xmlns/.test(raw)
+      looksLikeCssOrCodeString(raw)
     ) {
       continue;
     }
 
-    if (!seen.has(raw)) {
-      seen.add(raw);
-      strings.push(raw);
+    const cleanLine = /[.!?]$/.test(raw) ? raw : `${raw}.`;
+    if (!seen.has(cleanLine)) {
+      seen.add(cleanLine);
+      strings.push(cleanLine);
     }
   }
 
-  return strings.join('\n');
+  return strings.join('\n\n');
 }
 
 export async function crawlWebsiteSafely(

@@ -483,6 +483,18 @@ test('Simultaneous background jobs, worker crash recovery, responsive chat, and 
     assert.doesNotMatch(deliveryData.reply, /Quantum Mini-LED|165Hz|original packaging/i);
     assert.doesNotMatch(deliveryData.reply, /knowledge base|kbase|source/i);
 
+    // Verify CSS/Tailwind noise is stripped cleanly and product copy answers accurately
+    const messySpa = `
+      5 text-emerald-600 animate-pulse Animated Flow Walkthrough
+      absolute -top-1 -right-1 w-5 h-5 bg-blue-600 text-white text-[11px] font-bold rounded-full flex items-center justify-center shadow-xs animate-scale-in
+      Apple MacBook Pro 14" (M3 Pro, 18GB, 512GB SSD) - Space Black.
+      from-blue-600 to-indigo-600 Apple M3 Pro (11-core CPU, 14-core GPU, 16-core Neural Engine) :\`18GB Unified Memory with 150GB/s bandwidth\`,Storage:\`512GB High-Speed PCIe NVMe SSD\`, Up to 18 hours battery.
+    `;
+    const cleanSpaNorm = normalizeKnowledgeForRag('Store Catalog', messySpa);
+    assert.doesNotMatch(cleanSpaNorm.normalizedContent, /text-emerald-600|animate-pulse|bg-blue-600|rounded-full|from-blue-600/);
+    assert.doesNotMatch(cleanSpaNorm.normalizedContent, /`/);
+    assert.match(cleanSpaNorm.normalizedContent, /Apple MacBook Pro 14/);
+
     // Verify admin login works cleanly with whitespace/case variations from any client
     const prevAdminEmail = process.env.ADMIN_EMAIL;
     const prevAdminPass = process.env.ADMIN_PASSWORD;

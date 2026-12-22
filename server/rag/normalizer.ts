@@ -8,9 +8,21 @@ export interface NormalizedKnowledgeResult {
   factsSynthesized: number;
 }
 
+const TAILWIND_NOISE_RE =
+  /(?<!\S)(?:-?(?:top|right|bottom|left|inset|z|w|h|min-w|max-w|p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|text|bg|border|rounded|shadow|ring|from|via|to|animate|transition|duration|scale|flex|grid|items|justify|font)-[a-z0-9[\]/.:%-]+|animate-pulse|animate-scale-in|shadow-xs|rounded-full|items-center|justify-center|text-white|font-bold|absolute|relative|flex)(?!\S)/gi;
+
+function stripCssAndTemplateArtifacts(line: string): string {
+  return line
+    .replace(TAILWIND_NOISE_RE, ' ')
+    .replace(/:\s*`([^`]+)`/g, ': $1')
+    .replace(/`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
- * Repairs broken PDF/OCR line wraps, normalizes bullets/whitespace, and removes
- * standalone page-number / divider noise without losing any factual content.
+ * Repairs broken PDF/OCR line wraps, strips CSS/template artifacts, normalizes bullets/whitespace,
+ * and removes standalone page-number / divider noise without losing any factual content.
  */
 function repairUnformattedText(raw: string): string {
   const lines = raw
@@ -29,8 +41,8 @@ function repairUnformattedText(raw: string): string {
   };
 
   for (const rawLine of lines) {
-    const line = rawLine.replace(/\s+/g, ' ').trim();
-    if (!line) {
+    const line = stripCssAndTemplateArtifacts(rawLine.replace(/\s+/g, ' ').trim());
+    if (!line || line.length < 3) {
       flushBuffer();
       continue;
     }
@@ -67,7 +79,7 @@ function repairUnformattedText(raw: string): string {
 
     if (!buffer) {
       buffer = line;
-    } else if (/[.!?:"')\]]$/.test(buffer)) {
+    } else if (/[.!?:"')\]]$/.test(buffer) || buffer.length > 220) {
       flushBuffer();
       buffer = line;
     } else {
